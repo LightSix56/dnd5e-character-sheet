@@ -1,104 +1,28 @@
+import { CORE_SPELLS, findCoreSpell } from 'dnd-shared/core';
 import type { DndSpell } from './types';
-import { CORE_SPELLS } from 'dnd-shared/core';
 
 export * from './types';
 
 /**
- * Единый компендиум заклинаний. Данные живут в общей библиотеке dnd-shared
- * (её же использует сайт ИИ-мастера), здесь только типизация и поиск.
+ * Unified Official D&D 5e Spells Compendium sourced from dnd-shared/core
  */
 export const DND_COMPENDIUM_SPELLS: DndSpell[] = CORE_SPELLS as unknown as DndSpell[];
 
-// Historical / SRD synonyms mapping for maximum backward compatibility
-const SPELL_ALIASES: Record<string, string> = {
-  'защита от добра и зла': 'защита от зла и добра',
-  'рассеивание магии': 'развеять магию',
-  'развеять магию': 'рассеивание магии',
-  'сигнал тревоги': 'тревога',
-  'обнаружение мыслей': 'чтение мыслей',
-  'чтение мыслей': 'обнаружение мыслей',
-  'свобода перемещения': 'свобода передвижения',
-  'свобода передвижения': 'свобода перемещения',
-  'высшее восстановление': 'улучшенное восстановление',
-  'улучшенное восстановление': 'высшее восстановление',
-  'магическая стрела': 'волшебная стрела',
-  'исцеление ран': 'лечение ран',
-  'исцеляющее слово': 'лечащее слово',
-  'массовое исцеляющее слово': 'множественное лечащее слово',
-  'массовое исцеление ран': 'множественное лечение ран',
-  'духовные защитники': 'духовные стражи',
-  'контрзаклятье': 'контрзаклинание',
-  'ледяной шторм': 'град',
-  'гекс': 'сглаз',
-  'добряника': 'ягодка',
-  'жир': 'осаление',
-  'горящие руки': 'огненные ладони',
-  'громовая волна': 'волна грома',
-  'медленное падение': 'падение пером',
-  'полет': 'полёт',
-  'дверь между измерениями': 'пространственная дверь',
-  'палящая кара': 'обжигающая кара',
-  'оглушающая кара': 'ошеломляющая кара',
-  'магическое око': 'магический глаз',
-  'невидимый слуга': 'невидимый слуга',
-  'огненная стрела': 'огненный снаряд',
-  'мистический выстрел': 'мистический заряд',
-  'кислотные брызги': 'брызги кислоты',
-  'жалость к умирающим': 'пощада умирающих',
-  'танцующие огоньки': 'пляшущие огоньки',
-  'floating disk': "диск тензера",
-  'tiny hut': "хижина леомунда",
-  'hideous laughter': "жуткий смех таши",
-  'acid arrow': "кислотная стрела мельфа",
-  'black tentacles': "чёрные щупальца эварда",
-  'arcane hand': "рука бигби",
-  'resilient sphere': "упругая сфера отилюка",
-  'freezing sphere': "ледяная сфера отилюка",
-  'faithful hound': "верный пес морденкайнена",
-  'private sanctum': "личное убежище морденкайнена",
-  'telepathic bond': "телепатическая связь рэри",
-  'secret chest': "потайной сундук леомунда",
-  'instant summons': "мгновенное призвание дромиджа",
-  'irresistible dance': "неудержимая пляска отто",
-};
+export const CANTRIPS: DndSpell[] = DND_COMPENDIUM_SPELLS.filter(s => s.level === 0);
+export const LEVEL_1_SPELLS: DndSpell[] = DND_COMPENDIUM_SPELLS.filter(s => s.level === 1);
+export const LEVEL_2_SPELLS: DndSpell[] = DND_COMPENDIUM_SPELLS.filter(s => s.level === 2);
+export const LEVEL_3_SPELLS: DndSpell[] = DND_COMPENDIUM_SPELLS.filter(s => s.level === 3);
+export const LEVEL_4_SPELLS: DndSpell[] = DND_COMPENDIUM_SPELLS.filter(s => s.level === 4);
+export const LEVEL_5_SPELLS: DndSpell[] = DND_COMPENDIUM_SPELLS.filter(s => s.level === 5);
+export const LEVEL_6_SPELLS: DndSpell[] = DND_COMPENDIUM_SPELLS.filter(s => s.level === 6);
+export const LEVEL_7_SPELLS: DndSpell[] = DND_COMPENDIUM_SPELLS.filter(s => s.level === 7);
+export const LEVEL_8_SPELLS: DndSpell[] = DND_COMPENDIUM_SPELLS.filter(s => s.level === 8);
+export const LEVEL_9_SPELLS: DndSpell[] = DND_COMPENDIUM_SPELLS.filter(s => s.level === 9);
 
 /**
- * Searches for a spell by Russian name, English name, or common synonym.
+ * Searches for a spell by Russian name, English name, ID, or alias via dnd-shared/core.
  */
 export function findSpellByName(query: string): DndSpell | undefined {
   if (!query) return undefined;
-  const q = query.trim().toLowerCase();
-
-  // 1. Exact match by Russian or English name
-  const direct = DND_COMPENDIUM_SPELLS.find(s =>
-    s.name.toLowerCase() === q ||
-    (s.nameEn && s.nameEn.toLowerCase() === q)
-  );
-  if (direct) return direct;
-
-  // 2. Clean prefix like 'заклинание' / 'заговор'
-  const cleanQ = q.replace(/^(?:заклинание|заговор)s+/i, '');
-  if (cleanQ !== q) {
-    const byClean = DND_COMPENDIUM_SPELLS.find(s =>
-      s.name.toLowerCase() === cleanQ ||
-      (s.nameEn && s.nameEn.toLowerCase() === cleanQ)
-    );
-    if (byClean) return byClean;
-  }
-
-  // 3. Synonym / Alias lookup
-  const alias = SPELL_ALIASES[q] || SPELL_ALIASES[cleanQ];
-  if (alias) {
-    const byAlias = DND_COMPENDIUM_SPELLS.find(s =>
-      s.name.toLowerCase() === alias ||
-      (s.nameEn && s.nameEn.toLowerCase() === alias)
-    );
-    if (byAlias) return byAlias;
-  }
-
-  // 4. Substring fallback match
-  return DND_COMPENDIUM_SPELLS.find(s =>
-    s.name.toLowerCase().includes(q) ||
-    (s.nameEn && s.nameEn.toLowerCase().includes(q))
-  );
+  return findCoreSpell(query, { fuzzy: true }) as unknown as DndSpell | undefined;
 }

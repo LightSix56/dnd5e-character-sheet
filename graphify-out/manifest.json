@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1795850143.949486,
-    "seen": 1795850911.4197729,
-    "ast_hash": "b4f054dea45549ffcc51efa0b350b2ec",
+    "mtime": 1795856040.3904564,
+    "seen": 1795856430.2647603,
+    "ast_hash": "29c4f4fd830784313fe8fe65f1cdf697",
     "semantic_hash": ""
   },
   "postcss.config.mjs": {
@@ -234,21 +234,21 @@
     "semantic_hash": ""
   },
   "src/data/compendium/class-progression.ts": {
-    "mtime": 1795591279.34925,
-    "seen": 1795850911.4199948,
-    "ast_hash": "3af5340b3742626cbccb2898532c9860",
+    "mtime": 1795856234.9906502,
+    "seen": 1795856430.2917173,
+    "ast_hash": "13422c0eb828fb8fbf5a56702312aab6",
     "semantic_hash": ""
   },
   "src/data/compendium/class-spells.ts": {
-    "mtime": 1795591279.3502507,
-    "seen": 1795850911.4199977,
-    "ast_hash": "28da220c4745e54a927a9e9558d021cc",
+    "mtime": 1795856236.773774,
+    "seen": 1795856430.2917218,
+    "ast_hash": "f0fc18a4e5c5dde7edb070a3d71a95bb",
     "semantic_hash": ""
   },
   "src/data/compendium/classes.ts": {
-    "mtime": 1795591279.3573265,
-    "seen": 1795850911.4200006,
-    "ast_hash": "080aefa31877596b0e29fe9a2b245f77",
+    "mtime": 1795856233.89167,
+    "seen": 1795856430.2917254,
+    "ast_hash": "943aac4a055d0659e9c3f3d756e94c9a",
     "semantic_hash": ""
   },
   "src/data/compendium/feats.ts": {
@@ -276,9 +276,9 @@
     "semantic_hash": ""
   },
   "src/data/compendium/race-progression.ts": {
-    "mtime": 1795850532.0130756,
-    "seen": 1795850911.420019,
-    "ast_hash": "5f24ac801661d1530b41613f4f5a2fae",
+    "mtime": 1795854300.8327367,
+    "seen": 1795856430.293661,
+    "ast_hash": "423352483cb258e67f0204da82ad458c",
     "semantic_hash": ""
   },
   "src/data/compendium/races.ts": {
@@ -432,9 +432,9 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1795591278.9388616,
-    "seen": 1795850911.4204135,
-    "ast_hash": "bc9fd2c6a413690ad47d473940dcb73a",
+    "mtime": 1795851074.1803334,
+    "seen": 1795856430.3381853,
+    "ast_hash": "a58985177f9a57f57631d7057d813a0f",
     "semantic_hash": ""
   },
   "docs/TECH_SPEC.md": {
@@ -684,9 +684,9 @@
     "semantic_hash": ""
   },
   "src/data/compendium/warlock-choices.ts": {
-    "mtime": 1795591279.4093351,
-    "seen": 1795850911.42004,
-    "ast_hash": "5c558abd28edc99ebc6790b23a6e2116",
+    "mtime": 1795856238.0155623,
+    "seen": 1795856430.2949078,
+    "ast_hash": "252a359f8effcc40a5e69bbd6295dd6a",
     "semantic_hash": ""
   },
   "test/label-alignment.test.ts": {
@@ -792,15 +792,15 @@
     "semantic_hash": ""
   },
   "test/sorcerer-subclasses.test.ts": {
-    "mtime": 1795591279.5575542,
-    "seen": 1795850911.4203422,
-    "ast_hash": "3c8d852721d9426f256d0b55b7f90d58",
+    "mtime": 1795856248.7117352,
+    "seen": 1795856430.329717,
+    "ast_hash": "0633fcdf20275714b94485711fe181d2",
     "semantic_hash": ""
   },
   "test/wizard-subclasses.test.ts": {
-    "mtime": 1795591279.575375,
-    "seen": 1795850911.4203815,
-    "ast_hash": "e54c1b63fabc6376037fdb30ea4487be",
+    "mtime": 1795856247.3162663,
+    "seen": 1795856430.334477,
+    "ast_hash": "9c34b43eb8556405f0c435947672c4d2",
     "semantic_hash": ""
   },
   "scripts/generate-sheet.ts": {
@@ -834,9 +834,9 @@
     "semantic_hash": ""
   },
   "test/fighter-subclasses.test.ts": {
-    "mtime": 1795591279.5164568,
-    "seen": 1795850911.420242,
-    "ast_hash": "123ee01782861f6516acae573d65bed7",
+    "mtime": 1795856245.9631352,
+    "seen": 1795856430.3204265,
+    "ast_hash": "36df5318f81f37db6c3de9b65aa58a74",
     "semantic_hash": ""
   },
   "test/cleric-subclasses.test.ts": {
@@ -942,9 +942,9 @@
     "semantic_hash": ""
   },
   "src/data/compendium/races/index.ts": {
-    "mtime": 1795850531.0091872,
-    "seen": 1795850911.4200244,
-    "ast_hash": "91440afa808d22021515a6edbe587ee0",
+    "mtime": 1795856240.264469,
+    "seen": 1795856430.2939973,
+    "ast_hash": "a50c115c02b1b79d0eea2ca58e21207c",
     "semantic_hash": ""
   },
   "src/data/compendium/races/types.ts": {
@@ -984,9 +984,9 @@
     "semantic_hash": ""
   },
   "src/data/compendium/spells/index.ts": {
-    "mtime": 1795850529.9050946,
-    "seen": 1795850911.420035,
-    "ast_hash": "6300d33c212c99e2cefcc573a5b2198b",
+    "mtime": 1795851074.4162323,
+    "seen": 1795856430.2946017,
+    "ast_hash": "097ad5d8fabb26e79fef5b66d7f74001",
     "semantic_hash": ""
   },
   "src/data/compendium/spells/types.ts": {
@@ -1374,9 +1374,9 @@
     "semantic_hash": ""
   },
   "src/data/compendium/barbarian-exploits.ts": {
-    "mtime": 1795591279.346518,
-    "seen": 1795850911.419992,
-    "ast_hash": "75a9c1fa99f8350e5e92537c0fc4cb01",
+    "mtime": 1795856239.140483,
+    "seen": 1795856430.291712,
+    "ast_hash": "9b9eaf4b7ceacb49588e7624ca4dae60",
     "semantic_hash": ""
   },
   "test/alternate-barbarian-and-scourgeborne.test.ts": {
@@ -1541,12 +1541,6 @@
     "ast_hash": "3c7646f252b7a72470c400c669dbf3af",
     "semantic_hash": ""
   },
-  "src/data/compendium/races/local-homebrew.ts": {
-    "mtime": 1795850528.9599493,
-    "seen": 1795850911.4200265,
-    "ast_hash": "aa9764a78d861880d4fb45aba780cb0f",
-    "semantic_hash": ""
-  },
   "src/lib/campaign-merge.ts": {
     "mtime": 1795591279.4216428,
     "seen": 1795850911.420062,
@@ -1632,9 +1626,9 @@
     "semantic_hash": ""
   },
   "test/dnd-shared-core-bundle.test.ts": {
-    "mtime": 1795850451.0029664,
-    "seen": 1795850911.4202013,
-    "ast_hash": "3e86fd5edeec04d4f38ced9007a8195c",
+    "mtime": 1795854301.8608463,
+    "seen": 1795856430.3155217,
+    "ast_hash": "e1c3ff84c581108b16b102b76ff3e106",
     "semantic_hash": ""
   },
   "test/level-up-campaign-gate.test.ts": {
@@ -1665,6 +1659,18 @@
     "mtime": 1795591279.1557405,
     "seen": 1795850911.4205148,
     "ast_hash": "2380cfd9d2f65f905f2ec147a10477d5",
+    "semantic_hash": ""
+  },
+  "test/dnd-shared-stage2.test.ts": {
+    "mtime": 1795856147.4429564,
+    "seen": 1795856430.3155284,
+    "ast_hash": "9112a3e2146fd5b25d014fc752673b65",
+    "semantic_hash": ""
+  },
+  "CLAUDE.md": {
+    "mtime": 1795851074.1813364,
+    "seen": 1795856430.338191,
+    "ast_hash": "771faa62feb60b7de901a397aebb29b0",
     "semantic_hash": ""
   }
 }

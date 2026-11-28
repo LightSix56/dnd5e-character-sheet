@@ -23,10 +23,10 @@ test('Sorcerer base class in compendium has correct core stats and saving throws
   assert.strictEqual(sorcerer?.subclassLevel, 1);
 });
 
-test('Sorcerer has all 7 official subclasses with features at levels 1, 6, 14, 18', () => {
+test('Sorcerer has all 8 official subclasses with features at levels 1, 6, 14, 18', () => {
   const sorcerer = DND_COMPENDIUM_CLASSES.find(c => c.id === 'sorcerer');
   assert.ok(sorcerer, 'Sorcerer must exist');
-  assert.strictEqual(sorcerer?.subclasses?.length, 7, `Expected 7 subclasses, found ${sorcerer?.subclasses?.length}`);
+  assert.strictEqual(sorcerer?.subclasses?.length, 8, `Expected 8 subclasses, found ${sorcerer?.subclasses?.length}`);
 
   const expectedSubclasses = [
     { id: 'draconic', nameEn: 'Draconic Bloodline' },
@@ -36,6 +36,7 @@ test('Sorcerer has all 7 official subclasses with features at levels 1, 6, 14, 1
     { id: 'storm-sorcery', nameEn: 'Storm Sorcery' },
     { id: 'aberrant-mind', nameEn: 'Aberrant Mind' },
     { id: 'clockwork-soul', nameEn: 'Clockwork Soul' },
+    { id: 'lunar-sorcery', nameEn: 'Lunar Sorcery' },
   ];
 
   for (const expected of expectedSubclasses) {

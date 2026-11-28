@@ -1,7 +1,6 @@
 import { CORE_RACES as SHARED_CORE_RACES, findCoreRace, type CoreRace, type CoreSubrace } from 'dnd-shared/races-core';
 import { HOMEBREW_RACES } from 'dnd-shared/homebrew';
 import type { CompendiumRace, CompendiumSubrace } from './types';
-import { LOCAL_HOMEBREW_RACES } from './local-homebrew';
 
 export * from './types';
 
@@ -60,13 +59,11 @@ export const SUPPLEMENT_RACES: CompendiumRace[] = [
     r => r.category !== 'core' && r.category !== 'multiverse' && r.id !== 'custom-lineage'
   ),
   ...mappedHomebrew,
-  ...LOCAL_HOMEBREW_RACES,
 ];
 
 export const DND_COMPENDIUM_RACES: CompendiumRace[] = [
   ...mappedOfficial,
   ...mappedHomebrew,
-  ...LOCAL_HOMEBREW_RACES,
 ];
 
 const raceById = new Map(DND_COMPENDIUM_RACES.map(r => [r.id, r]));

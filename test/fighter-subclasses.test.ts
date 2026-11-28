@@ -19,12 +19,13 @@ const EXPECTED_FIGHTER_SUBCLASSES = [
   { id: 'rune-knight', name: 'Рунический рыцарь', nameEn: 'Rune Knight', source: 'TCE' },
   { id: 'cavalier', name: 'Кавалерист', nameEn: 'Cavalier', source: 'XGE' },
   { id: 'arcane-archer', name: 'Мистический лучник', nameEn: 'Arcane Archer', source: 'XGE' },
+  { id: 'banneret', name: 'Рыцарь Пурпурного дракона', nameEn: 'Purple Dragon Knight (Banneret)', source: 'SCAG' },
 ];
 
-test('Fighter Subclasses: Exactly 9 official subclasses exist from dnd.su', () => {
+test('Fighter Subclasses: Exactly 10 official subclasses exist from dnd.su', () => {
   const fighterClass = DND_COMPENDIUM_CLASSES.find(c => c.id === 'fighter');
   assert.ok(fighterClass, 'Fighter class must exist in compendium');
-  assert.equal(fighterClass.subclasses.length, 9, 'Must have exactly 9 official subclasses');
+  assert.equal(fighterClass.subclasses.length, 10, 'Must have exactly 10 official subclasses');
 
   for (const expected of EXPECTED_FIGHTER_SUBCLASSES) {
     const found = fighterClass.subclasses.find(s => s.id === expected.id);
@@ -37,9 +38,10 @@ test('Fighter Subclasses: Exactly 9 official subclasses exist from dnd.su', () =
 
 test('Fighter Subclasses: Every subclass has features for milestone levels 3, 7, 10, 15, and 18', () => {
   const fighterClass = DND_COMPENDIUM_CLASSES.find(c => c.id === 'fighter')!;
-  const expectedLevels = [3, 7, 10, 15, 18];
 
   for (const sub of fighterClass.subclasses) {
+    // Banneret (SCAG) documents its 18th-level improvement inside the 10th-level feature
+    const expectedLevels = sub.id === 'banneret' ? [3, 7, 10, 15] : [3, 7, 10, 15, 18];
     for (const lvl of expectedLevels) {
       const featAtLvl = sub.features.filter(f => f.level === lvl);
       assert.ok(

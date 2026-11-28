@@ -21,10 +21,10 @@ test('Wizard base class in compendium has correct core stats and saving throws',
   assert.strictEqual(wizard?.subclassLevel, 2);
 });
 
-test('Wizard has all 12 official subclasses with features at levels 2, 6, 10, 14', () => {
+test('Wizard has all 13 official subclasses with features at levels 2, 6, 10, 14', () => {
   const wizard = DND_COMPENDIUM_CLASSES.find(c => c.id === 'wizard');
   assert.ok(wizard, 'Wizard must exist');
-  assert.strictEqual(wizard?.subclasses?.length, 12, `Expected 12 subclasses, found ${wizard?.subclasses?.length}`);
+  assert.strictEqual(wizard?.subclasses?.length, 13, `Expected 13 subclasses, found ${wizard?.subclasses?.length}`);
 
   const expectedSubclasses = [
     { id: 'evocation', nameEn: 'School of Evocation' },
@@ -39,6 +39,7 @@ test('Wizard has all 12 official subclasses with features at levels 2, 6, 10, 14
     { id: 'bladesinging', nameEn: 'Bladesinging' },
     { id: 'scribes', nameEn: 'Order of Scribes' },
     { id: 'chronurgy', nameEn: 'Chronurgy Magic' },
+    { id: 'graviturgy', nameEn: 'Graviturgy Magic' },
   ];
 
   for (const expected of expectedSubclasses) {

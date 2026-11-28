@@ -1,6 +1,11 @@
 // D&D 5e Race & Subrace Level-Scaling Progression Database
 // Derived from dnd-shared/races-core with backward-compatible subrace/name normalization.
-import { CORE_RACES as SHARED_CORE_RACES, type CoreRace } from 'dnd-shared/races-core';
+import {
+  CORE_RACES as SHARED_CORE_RACES,
+  findCoreRace,
+  type CoreRace,
+  type RaceProgressionItem,
+} from 'dnd-shared/races-core';
 
 export interface RaceProgressionFeature {
   race: string;
@@ -25,6 +30,16 @@ const FEATURE_NAME_COMPAT: Record<string, string> = {
   'Магия дроу (Тьма)': 'Тьма (Магия дроу)',
 };
 
+const legacyRaceNames = new Set(
+  SHARED_CORE_RACES.filter(r => r.editionVariant !== 'mpmm').map(r => r.name)
+);
+
+function getRaceLabel(race: CoreRace): string {
+  return race.editionVariant === 'mpmm' && legacyRaceNames.has(race.name)
+    ? `${race.name} (MPMM)`
+    : race.name;
+}
+
 function resolveSubraceName(race: CoreRace, subraceId?: string): string | null {
   if (!subraceId) return null;
   if (SUBRACE_PROGRESSION_NAME_MAP[subraceId]) {
@@ -34,43 +49,45 @@ function resolveSubraceName(race: CoreRace, subraceId?: string): string | null {
   return found ? found.name.replace(/\s*\([^)]+\)\s*$/, '').trim() : subraceId;
 }
 
-const legacyRaceNames = new Set(
-  SHARED_CORE_RACES.filter(r => r.editionVariant !== 'mpmm').map(r => r.name)
-);
+function mapProgressionItem(race: CoreRace, item: RaceProgressionItem): RaceProgressionFeature {
+  const subrace = resolveSubraceName(race, item.subraceId);
+  const compatName =
+    !item.subraceId || item.subraceId === 'drow'
+      ? (FEATURE_NAME_COMPAT[item.name] ?? item.name)
+      : item.name;
+
+  return {
+    race: getRaceLabel(race),
+    subrace,
+    level: item.level,
+    name: compatName,
+    description: item.description,
+    spell: item.spell
+      ? { name: item.spell.name, level: item.spell.level, prepared: true }
+      : null,
+  };
+}
+
+function resolveCoreRaceForProgression(raceName: string, subraceName?: string) {
+  // Normalize legacy Cyrillic spelling "Гитьянки" (soft sign) -> "Гитъянки" (hard sign) used in dnd-shared
+  const normalizedRace = raceName.replace(/гитьянки/gi, 'Гитъянки');
+  const normalizedSubrace = subraceName?.replace(/гитьянки/gi, 'Гитъянки');
+  return findCoreRace(normalizedRace, normalizedSubrace);
+}
 
 export const DND_RACE_PROGRESSION: RaceProgressionFeature[] = SHARED_CORE_RACES.flatMap(race => {
   if (!race.progression || race.progression.length === 0) return [];
-  const raceLabel =
-    race.editionVariant === 'mpmm' && legacyRaceNames.has(race.name)
-      ? `${race.name} (MPMM)`
-      : race.name;
-
-  return race.progression.map(item => {
-    const subrace = resolveSubraceName(race, item.subraceId);
-    const compatName =
-      !item.subraceId || item.subraceId === 'drow'
-        ? (FEATURE_NAME_COMPAT[item.name] ?? item.name)
-        : item.name;
-
-    return {
-      race: raceLabel,
-      subrace,
-      level: item.level,
-      name: compatName,
-      description: item.description,
-      spell: item.spell
-        ? { name: item.spell.name, level: item.spell.level, prepared: true }
-        : null,
-    };
-  });
+  return race.progression.map(item => mapProgressionItem(race, item));
 });
 
 export function getRacialHPBonusPerLevel(raceName: string, subraceName?: string): number {
   if (!raceName) return 0;
-  const r = raceName.toLowerCase();
-  const sr = (subraceName || '').toLowerCase();
-  // Hill Dwarf (Холмовой дворф): +1 HP per level
-  if (r.includes('дворф') && (sr.includes('холм') || sr.includes('hill'))) {
+  const resolved = resolveCoreRaceForProgression(raceName, subraceName);
+  // Hill Dwarf (Холмовой дварф / Холмовой дворф): +1 HP per level
+  if (
+    (resolved?.race.id === 'dwarf' && resolved?.subrace?.id === 'hill-dwarf') ||
+    (/дворф|дварф/i.test(raceName) && /холм|hill/i.test(subraceName || ''))
+  ) {
     return 1;
   }
   return 0;
@@ -82,24 +99,12 @@ export function getRacialFeaturesForLevel(
   level: number
 ): RaceProgressionFeature[] {
   if (!raceName) return [];
-  const r = raceName.trim().toLowerCase().replace(/ё/g, 'е');
-  const sr = (subraceName || '').trim().toLowerCase().replace(/ё/g, 'е');
+  const resolved = resolveCoreRaceForProgression(raceName, subraceName);
+  if (!resolved?.race.progression?.length) return [];
 
-  const matched = DND_RACE_PROGRESSION.filter(feat => {
-    if (feat.level !== level) return false;
-
-    const featRace = feat.race.toLowerCase().replace(/ё/g, 'е');
-    const raceMatch = r.includes(featRace) || featRace.includes(r);
-    if (!raceMatch) return false;
-
-    if (feat.subrace) {
-      if (!sr) return false;
-      const featSub = feat.subrace.toLowerCase().replace(/ё/g, 'е');
-      return sr.includes(featSub) || featSub.includes(sr);
-    }
-
-    return true;
-  });
+  const matched = resolved.race.progression
+    .filter(p => p.level === level && (!p.subraceId || p.subraceId === resolved.subrace?.id))
+    .map(p => mapProgressionItem(resolved.race, p));
 
   const seen = new Set<string>();
   return matched.filter(feat => {

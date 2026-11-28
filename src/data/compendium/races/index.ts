@@ -45,9 +45,7 @@ function mapCoreRace(r: CoreRace): CompendiumRace {
 }
 
 const mappedOfficial: CompendiumRace[] = SHARED_CORE_RACES.map(mapCoreRace);
-const mappedHomebrew: CompendiumRace[] = (HOMEBREW_RACES as unknown as CoreRace[]).map(
-  r => mapCoreRace(r) as unknown as CompendiumRace
-);
+const mappedHomebrew: CompendiumRace[] = HOMEBREW_RACES.map(mapCoreRace);
 
 export const CORE_RACES: CompendiumRace[] = mappedOfficial.filter(
   r => r.category === 'core' || r.id === 'custom-lineage'

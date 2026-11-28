@@ -1,16 +1,16 @@
 # Graph Report - dnd5e-character-sheet  (2026-11-28)
 
 ## Corpus Check
-- 270 files · ~352,184 words
+- 271 files · ~348,044 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 1567 nodes · 3857 edges · 128 communities (97 shown, 19 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 32 edges (avg confidence: 0.84)
+- 1569 nodes · 3884 edges · 130 communities (99 shown, 19 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 33 edges (avg confidence: 0.84)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `add91c7d`
+- Built from commit: `66fa1d8b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -25,7 +25,7 @@
 - compilerOptions
 - 2. Архитектура и структура модулей
 - Global Constraints
-- names-data.ts
+- NameGeneratorModal.tsx
 - Global Constraints
 - 2. Архитектурные разделы дизайна
 - equipment-types.ts
@@ -35,7 +35,7 @@
 - next
 - Proposed Changes
 - mobile-visual-audit.mjs
-- BuffPotion
+- potions-data.ts
 - parse-dndsu-spells.ts
 - build_full_compendium.py
 - eslint.config.mjs
@@ -72,7 +72,7 @@
 - 📜 D&D.su Class & Mechanics Parser Skill
 - classes.ts
 - Global Constraints
-- createDefaultCharacter
+- class-spells.ts
 - utils.ts
 - characters/route.ts
 - CharacterData
@@ -81,11 +81,11 @@
 - modularize-races.js
 - Global Constraints
 - 📜 Спецификация дизайна: Модульный компендиум рас D&D 5e и автогенерация choices
-- backgrounds.ts
+- compendium/index.ts
 - build-spells-compendium.ts
 - Дизайн: Интерактивное обучение и Большая Энциклопедия новичка D&D 5e
+- ../src/components/sheet/pages/MainSheetPage.js
 - app/page.tsx
-- react
 - Global Constraints
 - Global Constraints
 - Global Constraints
@@ -103,9 +103,9 @@
 - encyclopedia-content.ts
 - request-guards.ts
 - Global Constraints
-- wizard-helpers.ts
+- AbilityName
 - xp-thresholds.ts
-- StatsCalculatorModal.tsx
+- react
 - performance-assets.test.ts
 - spells-autocomplete-internal.test.ts
 - tree-shaking-compendium.test.ts
@@ -114,7 +114,7 @@
 - fetch-dndsu-races.ts
 - RaceSelectorModal.tsx
 - merge-races-compendium.ts
-- CompendiumModals.tsx
+- createDefaultCharacter
 - CharacterCreationWizardModal.tsx
 - network-banner.js
 - PotionItemModel
@@ -122,7 +122,7 @@
 - inventory-ui-and-manager.test.ts
 - InventoryManager.tsx
 - SheetModals.tsx
-- [code]/route.ts
+- StatsCalculatorModal.tsx
 - background-equipment-parser.ts
 - races/types.ts
 - cheerio
@@ -131,6 +131,8 @@
 - fetch-class-equipment.ts
 - fetch-dndsu-weapons.ts
 - fetch-dndsu-potions.ts
+- campaign-merge.ts
+- character-validation.ts
 
 ## God Nodes (most connected - your core abstractions)
 1. `../src/components/sheet/pages/MainSheetPage.js` - 72 edges
@@ -149,45 +151,45 @@
   test/campaign-merge.test.ts → src/lib/dnd-types.ts
 - `main()` --calls--> `exportCharacterToPdf()`  [EXTRACTED]
   scripts/generate-sheet.ts → src/lib/pdf-export.ts
+- `applyLevelDown()` --calls--> `getSpellSlotsForClassLevel()`  [EXTRACTED]
+  test/level-up-arcane.test.ts → src/data/compendium/class-progression.ts
+- `applyLevelDown()` --calls--> `getSpellSlotsForClassLevel()`  [EXTRACTED]
+  test/level-up-divine.test.ts → src/data/compendium/class-progression.ts
 - `applyLevelDown()` --calls--> `calcModifier()`  [EXTRACTED]
   test/level-up-arcane.test.ts → src/lib/dnd-types.ts
-- `simulateLevelDown()` --calls--> `getModifier()`  [EXTRACTED]
-  test/level-up-martial.test.ts → src/lib/dnd-types.ts
-- `handleUnpackPackAction()` --calls--> `mergeGearItems()`  [EXTRACTED]
-  test/inventory-ui-and-manager.test.ts → src/lib/inventory/background-equipment-parser.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (128 total, 19 thin omitted)
+## Communities (130 total, 19 thin omitted)
 
 ### Community 0 - "package.json"
-Cohesion: 0.10
-Nodes (19): name, private, version, dnd-shared, docx, eslint, @pdf-lib/fontkit, react-dom (+11 more)
+Cohesion: 0.11
+Nodes (18): name, private, version, dnd-shared, docx, eslint, @pdf-lib/fontkit, sharp (+10 more)
 
 ### Community 1 - "dependencies"
 Cohesion: 0.13
 Nodes (15): dependencies, clsx, dnd-shared, docx, framer-motion, next, pdf-lib, @pdf-lib/fontkit (+7 more)
 
 ### Community 2 - "LevelUpModal.tsx"
-Cohesion: 0.10
-Nodes (29): LevelUpModal, BATTLE_MASTER_MANEUVERS, BLADESINGING_WEAPONS, DIVINE_AFFINITY_OPTIONS, DivineAffinityOption, DRACONIC_ANCESTRY_OPTIONS, DraconicAncestryOption, ELDRITCH_INVOCATIONS (+21 more)
+Cohesion: 0.11
+Nodes (30): BATTLE_MASTER_MANEUVERS, BLADESINGING_WEAPONS, DIVINE_AFFINITY_OPTIONS, DivineAffinityOption, DRACONIC_ANCESTRY_OPTIONS, DraconicAncestryOption, ELDRITCH_INVOCATIONS, filterAvailableSpells() (+22 more)
 
 ### Community 3 - "dnd-types.ts"
-Cohesion: 0.05
-Nodes (91): pdf-lib, main(), borders(), dCell(), hCell(), isSafeImageUrl(), POST(), sectionHeader() (+83 more)
+Cohesion: 0.06
+Nodes (83): pdf-lib, main(), borders(), dCell(), hCell(), isSafeImageUrl(), POST(), sectionHeader() (+75 more)
 
 ### Community 4 - "fetch-dndsu-backgrounds.ts"
 Cohesion: 0.27
 Nodes (13): cleanText(), fetchAllOfficialBackgrounds(), fetchAndParseBackground(), fetchBackgroundList(), formatBackgroundMarkdown(), isOfficialBackgroundSource(), OFFICIAL_WOTC_SOURCES, parseBackgroundHtml() (+5 more)
 
 ### Community 5 - "share/route.ts"
-Cohesion: 0.27
-Nodes (10): GET(), POST(), DELETE(), generateCode(), GET(), POST(), resolveExpiresDays(), sanitizeName() (+2 more)
+Cohesion: 0.14
+Nodes (19): GET(), POST(), GET(), NOT_FOUND, PUBLIC_HEADERS, ShareRow, DELETE(), generateCode() (+11 more)
 
 ### Community 6 - "CharacterGridModal.tsx"
-Cohesion: 0.12
-Nodes (18): CharacterGridModal, CharacterGridModal, CharacterGridModalProps, formatRussianDate(), getCharAC(), getCharHP(), getCharSpecialStat(), StatPillInfo (+10 more)
+Cohesion: 0.18
+Nodes (15): CharacterGridModal, CharacterGridModal, CharacterGridModalProps, formatRussianDate(), getCharAC(), getCharHP(), getCharSpecialStat(), SavedCharacter (+7 more)
 
 ### Community 7 - "compilerOptions"
 Cohesion: 0.10
@@ -201,9 +203,9 @@ Nodes (10): 1. Цель и контекст, 2.1. Новый модуль дан
 Cohesion: 0.22
 Nodes (8): Global Constraints, Task 1: Глобальная материальность пергамента, тени и тактильные нажатия, Task 2: Пружинная физика и кинематика бросков d20 (`RollResultPopup`), Task 3: Скользящий индикатор переключения вкладок (Sliding Tab Indicator), Task 4: Разгрузка шапки — средневековое выпадающее меню «Бланк», Task 5: Атмосферные средневековые пустые состояния (Alive Empty States), Task 6: Комплексная E2E-верификация в Playwright Microsoft Edge, План реализации: Премиальные дизайн-улучшения D&D 5e Character Sheet
 
-### Community 10 - "names-data.ts"
-Cohesion: 0.18
-Nodes (14): NameGeneratorModal(), DND_COMPENDIUM_NAMES_DB, FANTASY_NAMES_DATABASE, FantasyNameResult, generateFantasyName(), generateMultipleFantasyNames(), getAvailableCultures(), lookupRaceNamingEntry() (+6 more)
+### Community 10 - "NameGeneratorModal.tsx"
+Cohesion: 0.17
+Nodes (17): NameGeneratorModal, NameGeneratorModal(), NameGeneratorModalProps, DND_COMPENDIUM_NAMES_DB, FANTASY_NAMES_DATABASE, FantasyNameResult, generateFantasyName(), generateMultipleFantasyNames() (+9 more)
 
 ### Community 11 - "Global Constraints"
 Cohesion: 0.22
@@ -215,7 +217,7 @@ Nodes (8): 1. Контекст и цели, 2.1. Физика бросков d20
 
 ### Community 13 - "equipment-types.ts"
 Cohesion: 0.08
-Nodes (49): EquipmentPaperDoll, EquipmentMannequin(), EquipmentMannequinProps, EquipmentPaperDoll(), EFFECT_TYPES, EquipmentSlotModal(), EquipmentSlotModalProps, formatEffectBadge() (+41 more)
+Nodes (53): EquipmentPaperDoll, EquipmentMannequin(), EquipmentMannequinProps, EquipmentPaperDoll(), EFFECT_TYPES, EquipmentSlotModal(), EquipmentSlotModalProps, formatEffectBadge() (+45 more)
 
 ### Community 14 - "devDependencies"
 Cohesion: 0.14
@@ -241,9 +243,9 @@ Nodes (21): 1. Глобальные стили (Design System Foundation), 2. М
 Cohesion: 0.50
 Nodes (4): puppeteer-core, OUT_DIR, run(), waitForServer()
 
-### Community 20 - "BuffPotion"
-Cohesion: 0.19
-Nodes (7): handleDrinkPotionAction(), OFFICIAL_POTIONS, BuffPotion, HealingPotion, rollDiceFormula(), UtilityPotion, handleDrinkPotionAction()
+### Community 20 - "potions-data.ts"
+Cohesion: 0.23
+Nodes (6): handleDrinkPotionAction(), createPotionModel(), BuffPotion, HealingPotion, UtilityPotion, handleDrinkPotionAction()
 
 ### Community 21 - "parse-dndsu-spells.ts"
 Cohesion: 0.15
@@ -299,7 +301,7 @@ Nodes (7): Global Constraints, Task 1: Global CSS Enhancements (`globals.css`), 
 
 ### Community 52 - "dnd-icons.tsx"
 Cohesion: 0.09
-Nodes (37): RestModal, ShareModal, AmuletIcon(), BeltIcon(), BootIcon(), CloakIcon(), CompendiumBookIcon(), CrystalBallDndIcon() (+29 more)
+Nodes (38): RestModal, ShareModal, AmuletIcon(), BeltIcon(), BootIcon(), CloakIcon(), CompendiumBookIcon(), CrystalBallDndIcon() (+30 more)
 
 ### Community 53 - "css-ux-standards.test.mjs"
 Cohesion: 0.40
@@ -319,23 +321,23 @@ Nodes (5): 📜 D&D.su Class & Mechanics Parser Skill, Examples:, 🚀 How to Ex
 
 ### Community 63 - "classes.ts"
 Cohesion: 0.15
-Nodes (17): getCantripsKnownForLevel(), getClassSubclassLevel(), ClassEquipmentChoice, ClassStartingEquipmentData, DND_COMPENDIUM_CLASSES, findClassById(), findClassByName(), getSubclassesForClass() (+9 more)
+Nodes (16): getClassSubclassLevel(), ClassEquipmentChoice, ClassStartingEquipmentData, DND_COMPENDIUM_CLASSES, findClassById(), findClassByName(), getSubclassesForClass(), mapCoreClass() (+8 more)
 
 ### Community 64 - "Global Constraints"
 Cohesion: 0.29
 Nodes (6): Core Fixes & Enhancements: Character Sheet and Battle Engine Implementation Plan, Global Constraints, Task 1: Supabase Character Data Integrity & Unnesting Defense, Task 2: Fix Spell Slots & Full Stats in Combat Character Import, Task 3: Universal Class Attacks, Abilities & Saving Throws in Tactical Spawning, Task 4: Full Regression Verification & Clean Git Push
 
-### Community 65 - "createDefaultCharacter"
-Cohesion: 0.13
-Nodes (22): getLevelUpChoicesConfig(), getAutoGrantedSpellsForLevel(), getAvailableSpellsForCharacter(), isSpellAllowedForCharacter(), SpellCheckResult, DND_RACE_PROGRESSION, FEATURE_NAME_COMPAT, getRaceLabel() (+14 more)
+### Community 65 - "class-spells.ts"
+Cohesion: 0.18
+Nodes (16): getAvailableSpellsForCharacter(), getMaxAvailableSpellSlotLevel(), isSpellAllowedForCharacter(), isSpellLevelAllowedForCharacter(), SpellCheckResult, DND_RACE_PROGRESSION, FEATURE_NAME_COMPAT, getRaceLabel() (+8 more)
 
 ### Community 67 - "characters/route.ts"
 Cohesion: 0.26
 Nodes (17): createClient(), DELETE(), GET(), isValidUUID(), POST(), PUT(), CHARACTER_COLUMNS, CHARACTER_IN_ROOM_MESSAGE (+9 more)
 
 ### Community 68 - "CharacterData"
-Cohesion: 0.17
-Nodes (12): EquipmentPaperDollProps, RestModalProps, LevelUpModalProps, ConditionsTrackerProps, InventoryManagerProps, LevelDownModalProps, LevelHistoryModalProps, DetailsSheetPageProps (+4 more)
+Cohesion: 0.20
+Nodes (10): EquipmentPaperDollProps, RestModalProps, ConditionsTrackerProps, InventoryManagerProps, LevelDownModalProps, LevelHistoryModalProps, DetailsSheetPageProps, ShareModalProps (+2 more)
 
 ### Community 69 - "Глобальные ограничения"
 Cohesion: 0.14
@@ -357,9 +359,9 @@ Nodes (6): Cleanup, PDF Portrait & Conditions Manager Implementation Plan, Globa
 Cohesion: 0.25
 Nodes (7): 1. Цель и контекст, 2. Архитектура файлов и модулей, 3. Правила определения `choices: RaceChoicesConfig`, 4. Скрипт слияния (`scripts/merge-races-compendium.ts`), 5. План верификации, Ключевые требования:, 📜 Спецификация дизайна: Модульный компендиум рас D&D 5e и автогенерация choices
 
-### Community 74 - "backgrounds.ts"
-Cohesion: 0.17
-Nodes (7): BackgroundSkillResolutionParams, getBackgroundLanguageChoiceConfig(), resolveBackgroundSkills(), CompendiumBackground, DND_COMPENDIUM_BACKGROUNDS, ALL_SKILLS, SkillName
+### Community 74 - "compendium/index.ts"
+Cohesion: 0.15
+Nodes (9): BackgroundSkillResolutionParams, resolveBackgroundSkills(), CompendiumBackground, DND_COMPENDIUM_BACKGROUNDS, ALL_SKILLS, detectPackInText(), mergeGearItems(), parseBackgroundEquipment() (+1 more)
 
 ### Community 75 - "build-spells-compendium.ts"
 Cohesion: 0.20
@@ -369,13 +371,13 @@ Nodes (14): CACHE_FILE, capitalize(), EXTRA_PALADIN_SMITES, formatSpell(), gener
 Cohesion: 0.12
 Nodes (16): 1. Цель, 2. Дизайн-система и правила интерфейса, 3. Производительность и Code Splitting (Zero Bundle Overhead), 4. Структура файлов и компонентов, 5. Детализация 7 Глав Энциклопедии, 6. Механика Интерактивного тура (Spotlight Tour), 7. Интеграция в лист персонажа (Data Flow & Entry Points), 8. План верификации (+8 more)
 
-### Community 77 - "app/page.tsx"
+### Community 77 - "../src/components/sheet/pages/MainSheetPage.js"
 Cohesion: 0.13
-Nodes (37): framer-motion, DetailsSheetPage, SpellsSheetPage, AutocompleteInput(), AutocompleteInputProps, AutocompleteItem, calculateDropdownPosition(), DropdownPosition (+29 more)
+Nodes (28): react-dom, SpellsSheetPage, AutocompleteInput(), AutocompleteInputProps, AutocompleteItem, calculateDropdownPosition(), DropdownPosition, InfoSealIcon() (+20 more)
 
-### Community 78 - "react"
+### Community 78 - "app/page.tsx"
 Cohesion: 0.09
-Nodes (25): react, @supabase/supabase-js, DndEncyclopediaModal, InteractiveSheetTour, ChestIcon(), CrownRulerIcon(), D20Icon(), HourglassIcon() (+17 more)
+Nodes (32): framer-motion, @supabase/supabase-js, DetailsSheetPage, DndEncyclopediaModal, InteractiveSheetTour, LevelUpModal, ArcaneLinkIcon(), CameraPortraitIcon() (+24 more)
 
 ### Community 79 - "Global Constraints"
 Cohesion: 0.33
@@ -394,24 +396,24 @@ Cohesion: 0.13
 Nodes (13): CANTRIPS, LEVEL_1_SPELLS, LEVEL_2_SPELLS, LEVEL_3_SPELLS, LEVEL_4_SPELLS, LEVEL_5_SPELLS, LEVEL_6_SPELLS, LEVEL_7_SPELLS (+5 more)
 
 ### Community 83 - "level-up-arcane.test.ts"
-Cohesion: 0.23
-Nodes (24): LevelUpModal, getClassFeaturesForLevel(), getNewSpellLevelUnlocked(), getSpellSlotsForClassLevel(), isClassASILevel(), isClassSubclassMilestone(), normalizeClassName(), getMaxAvailableSpellSlotLevel() (+16 more)
+Cohesion: 0.25
+Nodes (19): getClassFeaturesForLevel(), isClassASILevel(), isClassSubclassMilestone(), normalizeClassName(), applyClassTemplate(), CLASS_TEMPLATES, getHitDiceNotation(), getHitDieAverage() (+11 more)
 
 ### Community 84 - "class-progression.ts"
-Cohesion: 0.15
-Nodes (20): ARTIFICER_SPELL_SLOTS, BARD_SPELLS_KNOWN, CLASS_CANTRIPS_PROGRESSION, CLASS_NAME_MAP, CLASS_SPELLS_KNOWN_TABLES, ClassFeatureEntry, ClassLevelProgression, DND_CLASS_PROGRESSION (+12 more)
+Cohesion: 0.16
+Nodes (22): ARTIFICER_SPELL_SLOTS, BARD_SPELLS_KNOWN, CLASS_CANTRIPS_PROGRESSION, CLASS_NAME_MAP, CLASS_SPELLS_KNOWN_TABLES, ClassFeatureEntry, ClassLevelProgression, DND_CLASS_PROGRESSION (+14 more)
 
 ### Community 85 - "cloud-sync-and-request-guards.test.ts"
 Cohesion: 0.22
 Nodes (11): CLOUD_SYNC_KEY, CloudCharacterSummary, CloudSyncMeta, EMPTY_SYNC_META, LoginSyncDecision, readSyncMeta(), resolveLoginSync(), sameInstant() (+3 more)
 
 ### Community 86 - "feats.ts"
-Cohesion: 0.17
-Nodes (15): CharacterPrereqContext, checkFeatPrerequisites(), PrerequisiteCheckResult, CompendiumFeat, DND_COMPENDIUM_FEATS, findFeatByName(), getFeats(), getTraits() (+7 more)
+Cohesion: 0.22
+Nodes (11): CharacterPrereqContext, checkFeatPrerequisites(), PrerequisiteCheckResult, CompendiumFeat, findFeatByName(), getFeats(), getTraits(), ALTERNATE_BARBARIAN_TRAITS (+3 more)
 
 ### Community 87 - "GearItemModel"
-Cohesion: 0.24
-Nodes (10): createBurglarsPack(), createDiplomatsPack(), createDungeoneersPack(), createEntertainersPack(), createExplorersPack(), createPriestsPack(), createScholarsPack(), EquipmentPackModel (+2 more)
+Cohesion: 0.27
+Nodes (9): createBurglarsPack(), createDiplomatsPack(), createDungeoneersPack(), createEntertainersPack(), createExplorersPack(), createPriestsPack(), createScholarsPack(), EquipmentPackModel (+1 more)
 
 ### Community 88 - "Спецификация: Декомпозиция монолита page.tsx в модульную архитектуру"
 Cohesion: 0.18
@@ -430,8 +432,8 @@ Cohesion: 0.53
 Nodes (5): cleanNameList(), extractNamesFromText(), main(), parseAllRacesFromCache(), ParsedRacialNames
 
 ### Community 93 - "potion-item.ts"
-Cohesion: 0.22
-Nodes (11): BaseItem, ItemRarity, EquipmentPackOptions, OFFICIAL_EQUIPMENT_PACKS, GearItemOptions, BuffPotionOptions, HealingPotionOptions, PotionItemModelOptions (+3 more)
+Cohesion: 0.20
+Nodes (12): BaseItem, ItemRarity, EquipmentPackOptions, OFFICIAL_EQUIPMENT_PACKS, GearItemOptions, BuffPotionOptions, HealingPotionOptions, PotionItemModelOptions (+4 more)
 
 ### Community 94 - "encyclopedia-content.ts"
 Cohesion: 0.24
@@ -445,17 +447,17 @@ Nodes (10): CONTENT_TYPES, POST(), Bucket, checkRateLimit(), getBuckets(), getCl
 Cohesion: 0.25
 Nodes (7): Global Constraints, Task 1: Структуры данных, типы и контент Энциклопедии, Task 2: Кнопка подсказки блока и Движок интерактивного тура (Spotlight Tour), Task 3: Модальное окно «Большая Энциклопедия D&D 5e» (Фолиант), Task 4: Интеграция в лист персонажа, меню и страницы, Task 5: Итоговая верификация, актуализация графа и Git Push, Интерактивное обучение и Большая Энциклопедия D&D 5e: План реализации
 
-### Community 97 - "wizard-helpers.ts"
-Cohesion: 0.12
-Nodes (20): LevelUpChoicesConfig, ALL_ARTISAN_TOOLS, BackgroundLanguageChoiceConfig, BackgroundSkillResolution, ClassLevel1ChoicesConfig, ClassSkillConfig, ClassSpellcastingLimits, DragonAncestryOption (+12 more)
+### Community 97 - "AbilityName"
+Cohesion: 0.24
+Nodes (11): ClassSkillConfig, ClassSpellcastingLimits, DragonAncestryOption, RacialBonusConfig, DND_COMPENDIUM_FEATS, AbilityName, EquipmentBonusesSummary, ALL_DND_ABILITIES (+3 more)
 
 ### Community 98 - "xp-thresholds.ts"
 Cohesion: 0.36
 Nodes (9): canLevelUpWithXp(), levelUpGate(), MAX_LEVEL, safeLevel(), safeXp(), XP_THRESHOLDS, xpMissingForNextLevel(), xpRequiredForLevel() (+1 more)
 
-### Community 99 - "StatsCalculatorModal.tsx"
-Cohesion: 0.10
-Nodes (19): ClassSelectorModal, NameGeneratorModal, StatsCalculatorModal, SubclassSelectorModal, ClassSelectorModal(), ClassSelectorModalProps, SubclassSelectorModal(), SubclassSelectorModalProps (+11 more)
+### Community 99 - "react"
+Cohesion: 0.15
+Nodes (15): react, ClassSelectorModal, ItemDetailModal, SubclassSelectorModal, ClassSelectorModal(), ClassSelectorModalProps, ItemDetailModal(), ItemDetailModalProps (+7 more)
 
 ### Community 100 - "performance-assets.test.ts"
 Cohesion: 0.40
@@ -482,20 +484,20 @@ Cohesion: 0.22
 Nodes (16): cleanText(), extractFeatureFromElement(), fetchRaceCatalogue(), formatRaceMarkdown(), isOfficialSource(), main(), OFFICIAL_WOTC_SOURCES, parseAbilityBonus() (+8 more)
 
 ### Community 107 - "RaceSelectorModal.tsx"
-Cohesion: 0.13
-Nodes (20): RaceSelectorModal, CATEGORIES, RaceSelectorModal(), RaceSelectorModalProps, getRacialBonusConfig(), CORE_RACES, DND_COMPENDIUM_RACES, findRaceByName() (+12 more)
+Cohesion: 0.10
+Nodes (22): RaceSelectorModal, CATEGORIES, RaceSelectorModal(), RaceSelectorModalProps, getBackgroundLanguageChoiceConfig(), getRacialBonusConfig(), CORE_RACES, DND_COMPENDIUM_RACES (+14 more)
 
 ### Community 108 - "merge-races-compendium.ts"
 Cohesion: 0.24
 Nodes (11): BATCH_DEFINITIONS, convertParsedToCompendium(), detectChoices(), normalizeAbilityBonuses(), ParsedRace, ParsedSubrace, ParsedTrait, parseSubraces() (+3 more)
 
-### Community 109 - "CompendiumModals.tsx"
-Cohesion: 0.15
-Nodes (14): SpellDetailModal, TraitDetailModal, WeaponDetailModal, SpellDetailModal(), SpellModalProps, TraitDetailModal(), TraitModalProps, WeaponDetailModal() (+6 more)
+### Community 109 - "createDefaultCharacter"
+Cohesion: 0.19
+Nodes (10): getLevelUpChoicesConfig(), isBarbarianExploitEligible(), getAutoGrantedSpellsForLevel(), getExploitById(), getExploitsByDegree(), findSpellByName(), createDefaultCharacter(), EXPECTED_BARBARIAN_SUBCLASSES (+2 more)
 
 ### Community 110 - "CharacterCreationWizardModal.tsx"
-Cohesion: 0.15
-Nodes (26): CharacterCreationWizardModal, StatsCalculatorModal(), CharacterCreationWizardModal(), ALL_DND_LANGUAGES, calcPointBuyTotalSpent(), calcPreparedSpellsLimit(), DRAGON_ANCESTRIES, DWARF_TOOL_OPTIONS (+18 more)
+Cohesion: 0.12
+Nodes (36): CharacterCreationWizardModal, DetailsSheetPage, StatsCalculatorModal(), CharacterCreationWizardModal(), ALL_ARTISAN_TOOLS, ALL_DND_LANGUAGES, BackgroundLanguageChoiceConfig, BackgroundSkillResolution (+28 more)
 
 ### Community 111 - "network-banner.js"
 Cohesion: 0.33
@@ -506,24 +508,24 @@ Cohesion: 0.33
 Nodes (6): @supabase/ssr, getSupabaseEnv(), CookieToSet, getBearerToken(), RouteClientOptions, createServerSupabaseClient()
 
 ### Community 115 - "inventory-ui-and-manager.test.ts"
-Cohesion: 0.15
-Nodes (5): GearItem, PotionItem, __dirname, __filename, rootDir
+Cohesion: 0.14
+Nodes (6): GearItem, PotionItem, __dirname, __filename, handleUnpackPackAction(), rootDir
 
 ### Community 116 - "InventoryManager.tsx"
-Cohesion: 0.38
-Nodes (9): getRarityBadgeStyle(), handleAddGearItemAction(), handleAddPotionAction(), handlePotionQuantityChange(), handleRemoveGearItemAction(), handleUnpackPackAction(), handleUpdateGearQuantityAction(), InventoryManager() (+1 more)
+Cohesion: 0.42
+Nodes (8): getRarityBadgeStyle(), handleAddGearItemAction(), handleAddPotionAction(), handlePotionQuantityChange(), handleRemoveGearItemAction(), handleUnpackPackAction(), handleUpdateGearQuantityAction(), InventoryManager()
 
 ### Community 117 - "SheetModals.tsx"
-Cohesion: 0.09
-Nodes (28): AuthModal, CreateChoiceModal, ItemDetailModal, LevelDownModal, LevelHistoryModal, NonClassSpellConfirmModal, ResetModal, SignOutModal (+20 more)
+Cohesion: 0.07
+Nodes (37): AuthModal, CreateChoiceModal, LevelDownModal, LevelHistoryModal, NonClassSpellConfirmModal, ResetModal, SignOutModal, SpellDetailModal (+29 more)
 
-### Community 118 - "[code]/route.ts"
-Cohesion: 0.23
-Nodes (9): GET(), NOT_FOUND, PUBLIC_HEADERS, ShareRow, createExampleWarrior(), CharacterShareRecord, getLocalShareStore(), LOCAL_SHARE_STORE_LIMIT (+1 more)
+### Community 118 - "StatsCalculatorModal.tsx"
+Cohesion: 0.20
+Nodes (8): StatsCalculatorModal, SparklesDndIcon(), CalculatorTab, POINT_BUY_COST, STANDARD_ARRAY_VALUES, StatsCalculatorModalProps, ABILITY_FULL, ABILITY_NAMES
 
 ### Community 119 - "background-equipment-parser.ts"
-Cohesion: 0.36
-Nodes (8): capitalizeFirst(), detectPackInText(), generateItemId(), KNOWN_GEAR_IDS, parseBackgroundEquipment(), parseSingleGearItem(), splitEquipmentString(), GearUnit
+Cohesion: 0.38
+Nodes (6): capitalizeFirst(), generateItemId(), KNOWN_GEAR_IDS, parseSingleGearItem(), splitEquipmentString(), GearUnit
 
 ### Community 120 - "races/types.ts"
 Cohesion: 0.33
@@ -549,25 +551,33 @@ Nodes (7): detectWeaponCategoryPlaceholder(), fetchAndCacheWeapons(), fetchHtml(
 Cohesion: 0.39
 Nodes (7): auditCompendiumPotions(), DND_SU_POTION_SLUGS, fetchPotionFromDndSu(), parseFormulaFromText(), parsePotionHtml(), parseRarityFromText(), ScrapedPotionData
 
+### Community 128 - "campaign-merge.ts"
+Cohesion: 0.31
+Nodes (8): GAME_STATE_FIELDS, mergeServerGameState(), mergeSpellSlots(), RESET_BY_LEVEL_UP, sameValue(), toCount(), SpellSlotInfo, makeBase()
+
+### Community 129 - "character-validation.ts"
+Cohesion: 0.25
+Nodes (4): CharacterNameValidationResult, isNamedCharacter(), isNamelessCharacter(), NAMELESS_PLACEHOLDERS
+
 ## Knowledge Gaps
-- **518 isolated node(s):** `SCREENSHOT_DIR`, `eslintConfig`, `nextConfig`, `name`, `version` (+513 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 637 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **516 isolated node(s):** `SCREENSHOT_DIR`, `eslintConfig`, `nextConfig`, `name`, `version` (+511 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 634 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **19 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `react` connect `react` to `package.json`, `LevelUpModal.tsx`, `StatsCalculatorModal.tsx`, `dnd-types.ts`, `CharacterGridModal.tsx`, `RaceSelectorModal.tsx`, `CompendiumModals.tsx`, `app/page.tsx`, `equipment-types.ts`, `CharacterCreationWizardModal.tsx`, `dnd-icons.tsx`, `SheetModals.tsx`, `InventoryManager.tsx`?**
-  _High betweenness centrality (0.106) - this node is a cross-community bridge._
+- **Why does `react` connect `react` to `package.json`, `LevelUpModal.tsx`, `dnd-types.ts`, `CharacterGridModal.tsx`, `NameGeneratorModal.tsx`, `RaceSelectorModal.tsx`, `../src/components/sheet/pages/MainSheetPage.js`, `app/page.tsx`, `equipment-types.ts`, `CharacterCreationWizardModal.tsx`, `dnd-icons.tsx`, `SheetModals.tsx`, `InventoryManager.tsx`, `StatsCalculatorModal.tsx`?**
+  _High betweenness centrality (0.115) - this node is a cross-community bridge._
 - **Why does `cheerio` connect `cheerio` to `package.json`, `fetch-dndsu-backgrounds.ts`, `fetch-dndsu-races.ts`, `parse-dndsu-feats.ts`, `parse-dndsu-spells.ts`, `fetch-class-equipment.ts`, `fetch-dndsu-weapons.ts`, `fetch-dndsu-potions.ts`?**
-  _High betweenness centrality (0.088) - this node is a cross-community bridge._
-- **Why does `CharacterData` connect `CharacterData` to `createDefaultCharacter`, `LevelUpModal.tsx`, `dnd-types.ts`, `CharacterGridModal.tsx`, `equipment-types.ts`, `app/page.tsx`, `CompendiumModals.tsx`, `CharacterCreationWizardModal.tsx`, `PotionItemModel`, `inventory-ui-and-manager.test.ts`, `dnd-icons.tsx`, `InventoryManager.tsx`, `SheetModals.tsx`, `BuffPotion`, `GearItemModel`, `level-up-arcane.test.ts`, `feats.ts`, `potion-item.ts`?**
-  _High betweenness centrality (0.024) - this node is a cross-community bridge._
+  _High betweenness centrality (0.096) - this node is a cross-community bridge._
+- **Why does `CharacterData` connect `CharacterData` to `campaign-merge.ts`, `LevelUpModal.tsx`, `dnd-types.ts`, `CharacterGridModal.tsx`, `equipment-types.ts`, `potions-data.ts`, `dnd-icons.tsx`, `class-spells.ts`, `../src/components/sheet/pages/MainSheetPage.js`, `app/page.tsx`, `level-up-arcane.test.ts`, `GearItemModel`, `potion-item.ts`, `AbilityName`, `createDefaultCharacter`, `CharacterCreationWizardModal.tsx`, `PotionItemModel`, `inventory-ui-and-manager.test.ts`, `InventoryManager.tsx`, `SheetModals.tsx`?**
+  _High betweenness centrality (0.025) - this node is a cross-community bridge._
 - **What connects `SCREENSHOT_DIR`, `eslintConfig`, `nextConfig` to the rest of the system?**
-  _518 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _516 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `package.json` be split into smaller, more focused modules?**
-  _Cohesion score 0.1 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.10526315789473684 - nodes in this community are weakly interconnected._
 - **Should `dependencies` be split into smaller, more focused modules?**
   _Cohesion score 0.13333333333333333 - nodes in this community are weakly interconnected._
 - **Should `LevelUpModal.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.10476190476190476 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.11260504201680673 - nodes in this community are weakly interconnected._

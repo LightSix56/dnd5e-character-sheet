@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1795856040.3904564,
-    "seen": 1795856430.2647603,
-    "ast_hash": "29c4f4fd830784313fe8fe65f1cdf697",
+    "mtime": 1795857463.4998455,
+    "seen": 1795857717.311986,
+    "ast_hash": "a0c2b3f9900590190d174bc1be47033f",
     "semantic_hash": ""
   },
   "postcss.config.mjs": {
@@ -264,9 +264,9 @@
     "semantic_hash": ""
   },
   "src/data/compendium/items.ts": {
-    "mtime": 1795591279.3644059,
-    "seen": 1795850911.4200113,
-    "ast_hash": "dd4bd6a17f174ab0b77ab76df3a7c298",
+    "mtime": 1795857523.7951446,
+    "seen": 1795857717.3456898,
+    "ast_hash": "b36b166c3b52f7680d322a9ac3eb05d7",
     "semantic_hash": ""
   },
   "src/data/compendium/names-data.ts": {
@@ -306,9 +306,9 @@
     "semantic_hash": ""
   },
   "src/data/dnd-weapons.ts": {
-    "mtime": 1795591279.4131815,
-    "seen": 1795850911.4200487,
-    "ast_hash": "3458e0698ecace2b00e8b970107dcbc4",
+    "mtime": 1795857522.493617,
+    "seen": 1795857717.3498547,
+    "ast_hash": "8e793c9b9210e5d8b3e0b9feac1411d3",
     "semantic_hash": ""
   },
   "src/lib/dnd-types.ts": {
@@ -1434,9 +1434,9 @@
     "semantic_hash": ""
   },
   "src/data/compendium/potions-data.ts": {
-    "mtime": 1795591279.3674233,
-    "seen": 1795850911.4200163,
-    "ast_hash": "1167eaa3da8313dcbceeb1abbb9649e4",
+    "mtime": 1795857524.9568942,
+    "seen": 1795857717.3461673,
+    "ast_hash": "ee9a7bc8d08d4f741390ae494151a589",
     "semantic_hash": ""
   },
   "src/lib/inventory/base-item.ts": {
@@ -1671,6 +1671,12 @@
     "mtime": 1795851074.1813364,
     "seen": 1795856430.338191,
     "ast_hash": "771faa62feb60b7de901a397aebb29b0",
+    "semantic_hash": ""
+  },
+  "test/dnd-shared-stage3.test.ts": {
+    "mtime": 1795857500.3916996,
+    "seen": 1795857717.3751452,
+    "ast_hash": "db69b2f4109d3c346dfb97694eb73a19",
     "semantic_hash": ""
   }
 }

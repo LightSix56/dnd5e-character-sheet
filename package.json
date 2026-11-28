@@ -18,7 +18,7 @@
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.106.2",
     "clsx": "^2.1.1",
-    "dnd-shared": "git+https://github.com/LightSix56/dnd-shared.git#ad210380a5846036235f702207ae81dbfbe08a7a",
+    "dnd-shared": "git+https://github.com/LightSix56/dnd-shared.git#7855b6a095df61303fe10a56abeb9563de66e558",
     "docx": "^9.6.1",
     "framer-motion": "^12.23.2",
     "next": "^16.1.1",

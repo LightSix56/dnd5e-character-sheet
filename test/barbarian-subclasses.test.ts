@@ -158,7 +158,7 @@ test('Barbarian Archetype Spells: Ancestral Guardian (lvl 10) and Wild Magic (lv
   charAg.className = 'Варвар';
   charAg.subclass = 'Путь хранителя предков';
   const agSpells = getAutoGrantedSpellsForLevel(charAg, 10);
-  assert.ok(agSpells.some(s => s.name === 'Ясновидение'), 'Ancestral Guardian lvl 10 receives Clairvoyance');
+  assert.ok(agSpells.some(s => s.name === 'Подсматривание'), 'Ancestral Guardian lvl 10 receives Clairvoyance');
   assert.ok(agSpells.some(s => s.name === 'Гадание'), 'Ancestral Guardian lvl 10 receives Augury');
 
   const charWm = createDefaultCharacter();

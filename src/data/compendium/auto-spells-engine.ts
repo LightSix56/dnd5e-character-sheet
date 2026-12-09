@@ -95,8 +95,8 @@ export function getAutoGrantedSpellsForLevel(
           source: 'Путь тотемного воина: Поиски духа (ритуал)',
         });
         result.push({
-          name: 'Общение с животными',
-          level: 1,
+          name: 'Животные чувства',
+          level: 2,
           prepared: true,
           source: 'Путь тотемного воина: Поиски духа (ритуал)',
         });
@@ -114,7 +114,7 @@ export function getAutoGrantedSpellsForLevel(
     if (subLower.includes('предок') || subLower.includes('предков') || subLower.includes('ancestral')) {
       if (newLevel === 10) {
         result.push({
-          name: 'Ясновидение',
+          name: 'Подсматривание',
           level: 3,
           prepared: true,
           source: 'Путь хранителя предков: Совет предков',
@@ -196,7 +196,7 @@ export function getAutoGrantedSpellsForLevel(
     }
     if (subLower.includes('дрейк') || subLower.includes('дракон') || subLower.includes('drake')) {
       result.push({
-        name: 'Волшебство',
+        name: 'Чудотворство',
         level: 0,
         prepared: true,
         source: 'Архетип: Драконий страж',
@@ -258,7 +258,7 @@ export function getAutoGrantedSpellsForLevel(
           category = 'druid';
         } else if (['сумрачный охотник', 'странник горизонта', 'убийца чудовищ', 'странник фей', 'фейский странник', 'хранитель роя'].includes(matchedSubKey)) {
           category = 'ranger';
-        } else if (['алхимик', 'артиллерист', 'боевой кузнец'].includes(matchedSubKey)) {
+        } else if (['алхимик', 'бронник', 'артиллерист', 'боевой кузнец'].includes(matchedSubKey)) {
           category = 'artificer';
         }
       }
@@ -280,10 +280,26 @@ export function getAutoGrantedSpellsForLevel(
         else if (newLevel === 9) { targetCircle = 5; spellNames = bonusSpells.slice(8, 10); }
       } else if (category === 'druid') {
         const isLand = matchedSubKey === 'круг земли';
-        if (newLevel === 3) { targetCircle = 2; spellNames = isLand ? bonusSpells.slice(0, 2) : bonusSpells.slice(2, 4); }
-        else if (newLevel === 5) { targetCircle = 3; spellNames = isLand ? bonusSpells.slice(4, 6) : bonusSpells.slice(4, 6); }
-        else if (newLevel === 7) { targetCircle = 4; spellNames = isLand ? bonusSpells.slice(8, 10) : bonusSpells.slice(6, 8); }
-        else if (newLevel === 9) { targetCircle = 5; spellNames = isLand ? bonusSpells.slice(12, 14) : (bonusSpells.length >= 10 ? bonusSpells.slice(8, 10) : bonusSpells.slice(6, 8)); }
+        const isSpores = matchedSubKey === 'круг спор';
+        const isWildfire = matchedSubKey === 'круг дикого огня';
+        if (isSpores) {
+          if (newLevel === 2) { targetCircle = 0; spellNames = bonusSpells.slice(0, 1); }
+          else if (newLevel === 3) { targetCircle = 2; spellNames = bonusSpells.slice(1, 3); }
+          else if (newLevel === 5) { targetCircle = 3; spellNames = bonusSpells.slice(3, 5); }
+          else if (newLevel === 7) { targetCircle = 4; spellNames = bonusSpells.slice(5, 7); }
+          else if (newLevel === 9) { targetCircle = 5; spellNames = bonusSpells.slice(7, 9); }
+        } else if (isWildfire) {
+          if (newLevel === 2) { targetCircle = 1; spellNames = bonusSpells.slice(0, 2); }
+          else if (newLevel === 3) { targetCircle = 2; spellNames = bonusSpells.slice(2, 4); }
+          else if (newLevel === 5) { targetCircle = 3; spellNames = bonusSpells.slice(4, 6); }
+          else if (newLevel === 7) { targetCircle = 4; spellNames = bonusSpells.slice(6, 8); }
+          else if (newLevel === 9) { targetCircle = 5; spellNames = bonusSpells.slice(8, 10); }
+        } else {
+          if (newLevel === 3) { targetCircle = 2; spellNames = isLand ? bonusSpells.slice(0, 2) : bonusSpells.slice(2, 4); }
+          else if (newLevel === 5) { targetCircle = 3; spellNames = bonusSpells.slice(4, 6); }
+          else if (newLevel === 7) { targetCircle = 4; spellNames = isLand ? bonusSpells.slice(8, 10) : bonusSpells.slice(6, 8); }
+          else if (newLevel === 9) { targetCircle = 5; spellNames = isLand ? bonusSpells.slice(12, 14) : (bonusSpells.length >= 10 ? bonusSpells.slice(8, 10) : bonusSpells.slice(6, 8)); }
+        }
       } else if (category === 'ranger') {
         if (newLevel === 3) { targetCircle = 1; spellNames = bonusSpells.slice(0, 1); }
         else if (newLevel === 5) { targetCircle = 2; spellNames = bonusSpells.slice(1, 2); }
@@ -317,7 +333,7 @@ export function getAutoGrantedSpellsForLevel(
         const sp = findSpellByName(sName);
         const lvl = sp ? sp.level : (sName.toLowerCase().includes('расщепление разума') ? 0 : targetCircle);
         result.push({
-          name: sName,
+          name: sp ? sp.name : sName,
           level: lvl,
           prepared: true,
           source: 'Архетип: ' + effectiveSubclass,

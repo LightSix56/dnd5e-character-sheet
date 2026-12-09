@@ -95,7 +95,7 @@ test('Paladin Auto-Spells Engine: Grants Divine Smite at level 2 and Oath spells
   const lvl5Spells = getAutoGrantedSpellsForLevel(char, 5);
   assert.equal(lvl5Spells.length, 2, 'Level 5 must grant 2 2nd-circle oath spells');
   assert.ok(lvl5Spells.some(s => s.name === 'Малое восстановление'));
-  assert.ok(lvl5Spells.some(s => s.name === 'Зона правды'));
+  assert.ok(lvl5Spells.some(s => s.name === 'Область истины'));
 
   // Level 9: 3rd circle oath spells
   const lvl9Spells = getAutoGrantedSpellsForLevel(char, 9);
@@ -106,13 +106,13 @@ test('Paladin Auto-Spells Engine: Grants Divine Smite at level 2 and Oath spells
   // Level 13: 4th circle oath spells
   const lvl13Spells = getAutoGrantedSpellsForLevel(char, 13);
   assert.equal(lvl13Spells.length, 2, 'Level 13 must grant 2 4th-circle oath spells');
-  assert.ok(lvl13Spells.some(s => s.name === 'Свобода движений'));
+  assert.ok(lvl13Spells.some(s => s.name === 'Свобода перемещения'));
   assert.ok(lvl13Spells.some(s => s.name === 'Страж веры'));
 
-  // Level 17: 5th circle oath spells
+  // Level 17: 5th circle oath spells (PHB: Commune + Flame Strike)
   const lvl17Spells = getAutoGrantedSpellsForLevel(char, 17);
   assert.equal(lvl17Spells.length, 2, 'Level 17 must grant 2 5th-circle oath spells');
-  assert.ok(lvl17Spells.some(s => s.name === 'Освящение'));
+  assert.ok(lvl17Spells.some(s => s.name === 'Небесный огонь'));
   assert.ok(lvl17Spells.some(s => s.name === 'Общение'));
 });
 

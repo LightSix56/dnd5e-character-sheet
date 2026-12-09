@@ -83,8 +83,8 @@ test('Ranger Auto-Spells Engine: Grants archetype spells at 3, 5, 9, 13, 17 and 
     'Swarmkeeper must automatically gain Mage Hand (Волшебная рука) at level 3'
   );
   assert.ok(
-    swarmSpellsLvl3.some(s => s.name === 'Магическая стрела'),
-    'Swarmkeeper must gain Magic Missile (Магическая стрела) at level 3'
+    swarmSpellsLvl3.some(s => s.name === 'Огонь фей'),
+    'Swarmkeeper must gain Faerie Fire (Огонь фей) at level 3'
   );
 
   // Drakewarden gets Thaumaturgy cantrip at lvl 3
@@ -93,8 +93,8 @@ test('Ranger Auto-Spells Engine: Grants archetype spells at 3, 5, 9, 13, 17 and 
   drakeChar.subclass = 'Драконий страж';
   const drakeSpellsLvl3 = getAutoGrantedSpellsForLevel(drakeChar, 3);
   assert.ok(
-    drakeSpellsLvl3.some(s => s.name === 'Волшебство' || s.name === 'Чудотворство'),
-    'Drakewarden must automatically gain Thaumaturgy (Волшебство/Чудотворство) at level 3'
+    drakeSpellsLvl3.some(s => s.name === 'Чудотворство'),
+    'Drakewarden must automatically gain Thaumaturgy (Чудотворство) at level 3'
   );
 
   // Gloom Stalker progression across circles
@@ -106,10 +106,10 @@ test('Ranger Auto-Spells Engine: Grants archetype spells at 3, 5, 9, 13, 17 and 
   assert.ok(gLvl3.some(s => s.name === 'Маскировка'), 'Gloom Stalker must gain Disguise Self at level 3');
 
   const gLvl5 = getAutoGrantedSpellsForLevel(gloomChar, 5);
-  assert.ok(gLvl5.some(s => s.name.includes('веревкой')), 'Gloom Stalker must gain Rope Trick at level 5');
+  assert.ok(gLvl5.some(s => s.name.includes('веревкой') || s.name.includes('верёвкой')), 'Gloom Stalker must gain Rope Trick at level 5');
 
   const gLvl9 = getAutoGrantedSpellsForLevel(gloomChar, 9);
-  assert.ok(gLvl9.some(s => s.name === 'Страх'), 'Gloom Stalker must gain Fear at level 9');
+  assert.ok(gLvl9.some(s => s.name === 'Ужас'), 'Gloom Stalker must gain Fear at level 9');
 
   const gLvl13 = getAutoGrantedSpellsForLevel(gloomChar, 13);
   assert.ok(gLvl13.some(s => s.name.includes('невидимость')), 'Gloom Stalker must gain Greater Invisibility at level 13');

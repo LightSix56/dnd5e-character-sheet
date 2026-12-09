@@ -3063,6 +3063,40 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                 </div>
               )}
 
+              {/* ── Subclass Preview for Classes Choosing Subclass at Level 2 or 3 ── */}
+              {selectedClass.subclassLevel > 1 && selectedClass.subclasses && selectedClass.subclasses.length > 0 && (
+                <div className="p-4 rounded-lg space-y-2.5" style={{ background: 'rgba(232, 211, 162, 0.3)', border: '1px solid rgba(201, 168, 76, 0.45)' }}>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b pb-2" style={{ borderColor: 'rgba(201, 168, 76, 0.3)' }}>
+                    <h4 className="text-sm font-bold flex items-center gap-1.5" style={{ color: '#3D2012' }}>
+                      <CrownRulerIcon size={15} />
+                      <span>{selectedClass.subclassTitle || 'Архетип / подкласс'} (открывается на {selectedClass.subclassLevel}-м уровне)</span>
+                    </h4>
+                    <span className="text-[11px] font-semibold" style={{ color: '#6B3A2A' }}>
+                      Доступно вариантов: {selectedClass.subclasses.length}
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-snug" style={{ color: '#8B6914' }}>
+                    По правилам D&D 5e класс «{selectedClass.name}» выбирает специализацию при повышении до {selectedClass.subclassLevel}-го уровня (в окне повышения уровня). Доступные пути развития:
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedClass.subclasses.map(sub => (
+                      <span
+                        key={sub.id}
+                        title={sub.description}
+                        className="px-2 py-0.5 rounded text-[11px] font-medium"
+                        style={{
+                          background: 'rgba(245, 230, 200, 0.8)',
+                          border: '1px solid rgba(139, 105, 20, 0.3)',
+                          color: '#5C341F',
+                        }}
+                      >
+                        {sub.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* ── Strict Class Skill Picker ── */}
               <div className="p-4 rounded-lg space-y-3" style={{ background: 'rgba(232, 211, 162, 0.35)', border: '1px solid rgba(201, 168, 76, 0.4)' }}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b pb-2" style={{ borderColor: 'rgba(201, 168, 76, 0.3)' }}>

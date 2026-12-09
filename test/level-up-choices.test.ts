@@ -194,7 +194,7 @@ describe('Level-Up Interactive Choices Engine', () => {
     const config = getLevelUpChoicesConfig(char, 3);
     assert.strictEqual(config.needsManeuvers, true);
     assert.strictEqual(config.maneuverCount, 3);
-    assert.strictEqual(config.maneuverOptions?.length, 8);
+    assert.strictEqual(config.maneuverOptions?.length, 16);
   });
 
   it('subclassOverride parameter works when char.subclass is not yet set', () => {

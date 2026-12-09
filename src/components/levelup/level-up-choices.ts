@@ -109,7 +109,7 @@ export const DIVINE_AFFINITY_OPTIONS: DivineAffinityOption[] = [
   { id: 'good', name: 'Добро', spell: 'Лечение ран', description: 'Ваш предок воплощает добро. Дополнительное заклинание: Лечение ран.' },
   { id: 'evil', name: 'Зло', spell: 'Нанесение ран', description: 'Ваш предок воплощает злобу и тьму. Дополнительное заклинание: Нанесение ран.' },
   { id: 'law', name: 'Закон', spell: 'Благословение', description: 'Ваш предок воплощает нерушимый космический закон. Дополнительное заклинание: Благословение.' },
-  { id: 'chaos', name: 'Хаос', spell: 'Гибель', description: 'Ваш предок воплощает переменчивый хаос. Дополнительное заклинание: Гибель.' },
+  { id: 'chaos', name: 'Хаос', spell: 'Порча', description: 'Ваш предок воплощает переменчивый хаос. Дополнительное заклинание: Порча.' },
   { id: 'neutrality', name: 'Нейтралитет', spell: 'Защита от зла и добра', description: 'Ваш предок воплощает космическое равновесие. Дополнительное заклинание: Защита от зла и добра.' },
 ];
 
@@ -355,44 +355,84 @@ export const TOTEM_ATTUNEMENT_OPTIONS: { id: string; name: string; description: 
 
 export const BATTLE_MASTER_MANEUVERS: { id: string; name: string; description: string }[] = [
   {
-    id: 'parry',
-    name: 'Парирование',
-    description: 'Реакцией при получении урона от рукопашной атаки уменьшите урон на 1d8 + мод. ЛОВ.'
-  },
-  {
-    id: 'riposte',
-    name: 'Ответный удар',
-    description: 'Реакцией при промахе существа рукопашной атакой по вам совершите контратаку этим оружием (+1d8 к урону).'
-  },
-  {
-    id: 'trip-attack',
-    name: 'Сбивание с ног',
-    description: 'При попадании оружием добавьте 1d8 к урону; цель Большого или меньшего размера совершает спасбросок Силы или падает ничком.'
-  },
-  {
-    id: 'goading-attack',
-    name: 'Провокационная атака',
-    description: 'При попадании добавьте 1d8 к урону; цель совершает спасбросок Мудрости или получает помеху на атаки по другим существам до конца вашего след. хода.'
-  },
-  {
-    id: 'maneuvering-attack',
-    name: 'Маневрирующая атака',
-    description: 'При попадании добавьте 1d8 к урону; один союзник может реакцией переместиться на половину скорости без провокаций от цели.'
-  },
-  {
-    id: 'lunging-attack',
-    name: 'Выпад',
-    description: 'Увеличивает досягаемость рукопашной атаки на 5 футов; при попадании добавьте 1d8 к урону.'
+    id: 'commanders-strike',
+    name: 'Приказ командира',
+    description: 'Вместо одной из ваших атак потратьте бонусное действие, чтобы союзник реакцией совершил атаку оружием (+кость превосходства к урону).'
   },
   {
     id: 'disarming-attack',
     name: 'Обезоруживающая атака',
-    description: 'При попадании добавьте 1d8 к урону; цель совершает спасбросок Силы или роняет один предмет на выбор.'
+    description: 'При попадании добавьте кость превосходства к урону; цель совершает спасбросок Силы или роняет один предмет на выбор.'
+  },
+  {
+    id: 'distracting-strike',
+    name: 'Отвлекающий удар',
+    description: 'При попадании добавьте кость превосходства к урону; следующая атака другого существа по цели до вашего хода идёт с преимуществом.'
+  },
+  {
+    id: 'evasive-footwork',
+    name: 'Уклончивое перемещение',
+    description: 'При перемещении бросьте кость превосходства и прибавьте результат к вашему КД, пока не остановитесь.'
+  },
+  {
+    id: 'feinting-attack',
+    name: 'Финт',
+    description: 'Бонусным действием выберите существо в 5 футах: преимущество на следующую атаку по нему в этом ходу и +кость превосходства к урону.'
+  },
+  {
+    id: 'goading-attack',
+    name: 'Провокационная атака',
+    description: 'При попадании добавьте кость превосходства к урону; цель совершает спасбросок Мудрости или получает помеху на атаки по другим существам до конца вашего след. хода.'
+  },
+  {
+    id: 'lunging-attack',
+    name: 'Выпад',
+    description: 'Увеличивает досягаемость рукопашной атаки на 5 футов; при попадании добавьте кость превосходства к урону.'
+  },
+  {
+    id: 'maneuvering-attack',
+    name: 'Маневрирующая атака',
+    description: 'При попадании добавьте кость превосходства к урону; один союзник может реакцией переместиться на половину скорости без провокаций от цели.'
+  },
+  {
+    id: 'menacing-attack',
+    name: 'Угрожающая атака',
+    description: 'При попадании добавьте кость превосходства к урону; цель совершает спасбросок Мудрости или становится испуганной до конца вашего след. хода.'
+  },
+  {
+    id: 'parry',
+    name: 'Парирование',
+    description: 'Реакцией при получении урона от рукопашной атаки уменьшите урон на кость превосходства + мод. ЛОВ.'
   },
   {
     id: 'precision-attack',
     name: 'Точная атака',
-    description: 'Добавьте 1d8 к броску атаки оружием до или после броска, но до применения эффектов.'
+    description: 'Добавьте кость превосходства к броску атаки оружием до или после броска, но до применения эффектов.'
+  },
+  {
+    id: 'pushing-attack',
+    name: 'Толкающая атака',
+    description: 'При попадании добавьте кость превосходства к урону; цель Большого или меньшего размера при провале спасброска Силы отталкивается на 15 футов.'
+  },
+  {
+    id: 'rally',
+    name: 'Воодушевляющий клич',
+    description: 'Бонусным действием дайте союзнику в 60 футах временные хиты в размере кости превосходства + мод. ХАР.'
+  },
+  {
+    id: 'riposte',
+    name: 'Ответный удар',
+    description: 'Реакцией при промахе существа рукопашной атакой по вам совершите контратаку этим оружием (+кость превосходства к урону).'
+  },
+  {
+    id: 'sweeping-attack',
+    name: 'Размашистая атака',
+    description: 'При попадании рукопашной атакой нанесите урон костью превосходства другому существу в 5 футах от цели, если исходный бросок попадает и по нему.'
+  },
+  {
+    id: 'trip-attack',
+    name: 'Сбивание с ног',
+    description: 'При попадании оружием добавьте кость превосходства к урону; цель Большого или меньшего размера совершает спасбросок Силы или падает ничком.'
   }
 ];
 
@@ -696,46 +736,36 @@ export function getLevelUpChoicesConfig(
     }
   }
 
-  // 5. Ranger Hunter Choices
-  // Level 3: Hunter's Prey
-  if (
+  // 5. Ranger Hunter Choices (exclude Gloom Stalker "Сумрачный охотник")
+  const isHunterRanger =
     normClass === 'Следопыт' &&
-    newLevel === 3 &&
-    (rawSubclass.includes('охотник') || rawSubclass.includes('hunter'))
-  ) {
+    (rawSubclass === 'охотник' ||
+      rawSubclass === 'hunter' ||
+      (rawSubclass.includes('охотник') && !rawSubclass.includes('сумрачн')));
+
+  // Level 3: Hunter's Prey
+  if (isHunterRanger && newLevel === 3) {
     config.needsHunterChoice = true;
     config.hunterChoiceTitle = 'Добыча охотника';
     config.hunterOptions = HUNTER_PREY_OPTIONS;
   }
 
   // Level 7: Defensive Tactics
-  if (
-    normClass === 'Следопыт' &&
-    newLevel === 7 &&
-    (rawSubclass.includes('охотник') || rawSubclass.includes('hunter'))
-  ) {
+  if (isHunterRanger && newLevel === 7) {
     config.needsHunterChoice = true;
     config.hunterChoiceTitle = 'Оборонительная тактика';
     config.hunterOptions = HUNTER_DEFENSE_OPTIONS;
   }
 
   // Level 11: Multiattack
-  if (
-    normClass === 'Следопыт' &&
-    newLevel === 11 &&
-    (rawSubclass.includes('охотник') || rawSubclass.includes('hunter'))
-  ) {
+  if (isHunterRanger && newLevel === 11) {
     config.needsHunterChoice = true;
     config.hunterChoiceTitle = 'Мультиатака';
     config.hunterOptions = HUNTER_MULTIATTACK_OPTIONS;
   }
 
   // Level 15: Superior Hunter's Defense
-  if (
-    normClass === 'Следопыт' &&
-    newLevel === 15 &&
-    (rawSubclass.includes('охотник') || rawSubclass.includes('hunter'))
-  ) {
+  if (isHunterRanger && newLevel === 15) {
     config.needsHunterChoice = true;
     config.hunterChoiceTitle = 'Защита охотника';
     config.hunterOptions = HUNTER_SUPERIOR_DEFENSE_OPTIONS;
@@ -836,16 +866,27 @@ export function getLevelUpChoicesConfig(
     }
   }
 
-  // 7. Fighter Battle Master Maneuvers
-  // Level 3: Choose 3 maneuvers
+  // 7. Fighter Battle Master Maneuvers (3 at L3; +2 at L7, L10, L15)
   if (
     normClass === 'Воин' &&
-    newLevel === 3 &&
+    [3, 7, 10, 15].includes(newLevel) &&
     (rawSubclass.includes('мастер') || rawSubclass.includes('battle'))
   ) {
-    config.needsManeuvers = true;
-    config.maneuverCount = 3;
-    config.maneuverOptions = BATTLE_MASTER_MANEUVERS;
+    const knownTraits = char.traitsList || [];
+    const available = BATTLE_MASTER_MANEUVERS.filter(
+      m =>
+        !knownTraits.some(
+          t =>
+            t.id === `maneuver-${m.id}` ||
+            (t.name && t.name.toLowerCase().includes(m.name.toLowerCase()))
+        )
+    );
+    const count = newLevel === 3 ? 3 : 2;
+    if (available.length > 0) {
+      config.needsManeuvers = true;
+      config.maneuverCount = Math.min(count, available.length);
+      config.maneuverOptions = available;
+    }
   }
 
   // 8. Alternate Barbarian Savage Exploits
@@ -1014,7 +1055,6 @@ export function getThirdCasterSpellSlots(level: number): Record<number, number> 
   if (level < 3) return null;
   if (level <= 3) return { 1: 2 };
   if (level <= 6) return { 1: 3 };
-  if (level <= 8) return { 1: 4, 2: 2 };
   if (level <= 9) return { 1: 4, 2: 2 };
   if (level <= 12) return { 1: 4, 2: 3 };
   if (level <= 15) return { 1: 4, 2: 3, 3: 2 };

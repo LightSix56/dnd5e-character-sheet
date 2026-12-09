@@ -67,11 +67,29 @@ export function isSpellAllowedForCharacter(char: CharacterData, spell: DndSpell 
     }
   }
 
+  // 2b. Chronurgy / Graviturgy Dunamancy spells (Explorer's Guide to Wildemount)
+  if (
+    charSubclass &&
+    (charSubclass.includes('хронург') || charSubclass.includes('chronurg') || charSubclass.includes('гравитург') || charSubclass.includes('graviturg')) &&
+    spellClasses.length === 0
+  ) {
+    return {
+      allowed: true,
+      source: 'subclass',
+      sourceLabel: `${char.subclass || ''} (Дюнамантия)`
+    };
+  }
+
   // 3. Check Subclass Expanded Spells (Domains, Patrons, Oaths, Circles, etc.)
   if (charSubclass) {
     for (const [subKey, bonusSpells] of Object.entries(SUBCLASS_EXPANDED_SPELLS)) {
       if (charSubclass.includes(subKey) || subKey.includes(charSubclass)) {
-        const found = bonusSpells.some(s => s.toLowerCase() === spellObj.name.toLowerCase() || (spellObj.nameEn && s.toLowerCase() === spellObj.nameEn.toLowerCase()));
+        const found = bonusSpells.some(s => {
+          if (s.toLowerCase() === spellObj.name.toLowerCase()) return true;
+          if (spellObj.nameEn && s.toLowerCase() === spellObj.nameEn.toLowerCase()) return true;
+          const resolved = findSpellByName(s);
+          return Boolean(resolved && (resolved.id === spellObj.id || resolved.name.toLowerCase() === spellObj.name.toLowerCase()));
+        });
         if (found) {
           return {
             allowed: true,

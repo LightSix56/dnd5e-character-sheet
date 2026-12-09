@@ -50,7 +50,7 @@ describe('Auto-Spells Progression Engine & Smite Spells Compendium', () => {
     assert.strictEqual(spellsAtLvl3.length, 2, 'Paladin oath at level 3 must yield 2 spells');
 
     const protectionSpell = spellsAtLvl3.find(s =>
-      s.name === 'Защита от Зла и Добра' || s.name === 'Защита от добра и зла'
+      s.name === 'Защита от зла и добра' || s.name === 'Защита от Зла и Добра' || s.name === 'Защита от добра и зла'
     );
     const sanctuarySpell = spellsAtLvl3.find(s => s.name === 'Убежище');
 
@@ -77,14 +77,14 @@ describe('Auto-Spells Progression Engine & Smite Spells Compendium', () => {
     const spellsAtLvl5 = getAutoGrantedSpellsForLevel(oathPaladin, 5);
     assert.strictEqual(spellsAtLvl5.length, 2);
     assert.ok(spellsAtLvl5.some(s => s.name === 'Малое восстановление'));
-    assert.ok(spellsAtLvl5.some(s => s.name === 'Зона правды'));
+    assert.ok(spellsAtLvl5.some(s => s.name === 'Область истины'));
     for (const s of spellsAtLvl5) {
       assert.strictEqual(s.level, 2);
       assert.strictEqual(s.prepared, true);
     }
   });
 
-  it('3. Cleric 3 with Домен жизни gains Domain spells for level 3 (Духовное оружие, Малое восстановление)', () => {
+  it('3. Cleric 3 with Домен жизни gains Domain spells for level 3 (Божественное оружие, Малое восстановление)', () => {
     const lifeCleric = {
       name: 'Элиса',
       className: 'Жрец',
@@ -95,7 +95,7 @@ describe('Auto-Spells Progression Engine & Smite Spells Compendium', () => {
     const spellsAtLvl3 = getAutoGrantedSpellsForLevel(lifeCleric, 3);
     assert.strictEqual(spellsAtLvl3.length, 2, 'Cleric domain at level 3 must yield 2 spells');
 
-    const spiritualWeapon = spellsAtLvl3.find(s => s.name === 'Духовное оружие');
+    const spiritualWeapon = spellsAtLvl3.find(s => s.name === 'Божественное оружие');
     const lesserRestoration = spellsAtLvl3.find(s => s.name === 'Малое восстановление');
 
     assert.ok(spiritualWeapon, 'Must gain Spiritual Weapon');
@@ -107,11 +107,11 @@ describe('Auto-Spells Progression Engine & Smite Spells Compendium', () => {
     assert.strictEqual(spiritualWeapon.source, 'Архетип: Домен жизни');
     assert.strictEqual(lesserRestoration.source, 'Архетип: Домен жизни');
 
-    // Level 1 Cleric domain spells
+    // Level 1 Cleric domain spells (PHB: Bless + Cure Wounds)
     const spellsAtLvl1 = getAutoGrantedSpellsForLevel(lifeCleric, 1);
     assert.strictEqual(spellsAtLvl1.length, 2);
     assert.ok(spellsAtLvl1.some(s => s.name === 'Благословение'));
-    assert.ok(spellsAtLvl1.some(s => s.name === 'Лечащее слово'));
+    assert.ok(spellsAtLvl1.some(s => s.name === 'Лечение ран'));
 
     // Level 5 Cleric domain spells
     const spellsAtLvl5 = getAutoGrantedSpellsForLevel(lifeCleric, 5);
@@ -310,7 +310,7 @@ describe('Auto-Spells Progression Engine & Smite Spells Compendium', () => {
     const druidSpellsLvl3 = getAutoGrantedSpellsForLevel(druid, 3);
     assert.strictEqual(druidSpellsLvl3.length, 2);
     assert.ok(druidSpellsLvl3.some(s => s.name === 'Паутина'));
-    assert.ok(druidSpellsLvl3.some(s => s.name === 'Зеркальное отражение'));
+    assert.ok(druidSpellsLvl3.some(s => s.name === 'Отражения'));
   });
 
   it('8. Non-caster characters at non-milestone levels return empty array', () => {

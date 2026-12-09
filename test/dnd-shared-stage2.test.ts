@@ -106,7 +106,7 @@ test('dnd-shared stage 2: progression, spells, warlock choices, and barbarian ex
   assert.equal(RANGER_SPELLS_KNOWN[2], 2);
   assert.equal(THIRD_CASTER_SPELLS_KNOWN[3], 3);
 
-  assert.equal(Object.keys(SUBCLASS_EXPANDED_SPELLS).length, 45);
+  assert.equal(Object.keys(SUBCLASS_EXPANDED_SPELLS).length, 49);
   assert.equal(SUBCLASS_FULL_CLASS_SPELLS['божественная душа'], 'Жрец');
   const cleric = { ...createDefaultCharacter(), className: 'Жрец', level: 1, subclass: 'Домен жизни' };
   assert.equal(isSpellAllowedForCharacter(cleric, 'Благословение').allowed, true);

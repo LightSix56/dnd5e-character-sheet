@@ -40,8 +40,7 @@ test('Fighter Subclasses: Every subclass has features for milestone levels 3, 7,
   const fighterClass = DND_COMPENDIUM_CLASSES.find(c => c.id === 'fighter')!;
 
   for (const sub of fighterClass.subclasses) {
-    // Banneret (SCAG) documents its 18th-level improvement inside the 10th-level feature
-    const expectedLevels = sub.id === 'banneret' ? [3, 7, 10, 15] : [3, 7, 10, 15, 18];
+    const expectedLevels = [3, 7, 10, 15, 18];
     for (const lvl of expectedLevels) {
       const featAtLvl = sub.features.filter(f => f.level === lvl);
       assert.ok(

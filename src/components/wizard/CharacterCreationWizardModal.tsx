@@ -338,6 +338,24 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     return list;
   }, [baseRacialSkills, racialChoicesConfig?.needsFeat, racialFeatSelections.skills]);
 
+  // Prune class skills that are already covered by race or starting feat so Step 2 never deadlocks
+  useEffect(() => {
+    setSelectedClassSkills(prev => {
+      const filtered = prev.filter(s => !finalRacialSkills.includes(s));
+      return filtered.length === prev.length ? prev : filtered;
+    });
+  }, [finalRacialSkills]);
+
+  // Prune expertise skills that are already covered by starting feat expertise
+  useEffect(() => {
+    const featExp = racialChoicesConfig?.needsFeat ? racialFeatSelections.expertise || [] : [];
+    if (featExp.length === 0) return;
+    setSelectedExpertise(prev => {
+      const filtered = prev.filter(s => !featExp.includes(s));
+      return filtered.length === prev.length ? prev : filtered;
+    });
+  }, [racialChoicesConfig?.needsFeat, racialFeatSelections.expertise]);
+
   // Base languages granted by race (excluding placeholder text like "на выбор")
   const baseRaceLanguages = useMemo(() => {
     if (!selectedRace?.languages) return [];
@@ -445,10 +463,15 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     return DRAGON_ANCESTRIES.find(d => d.color === selectedSorcererDragon) || DRAGON_ANCESTRIES[0];
   }, [selectedSorcererDragon]);
 
-  // Available proficient skills for Rogue expertise (from race + class)
+  // Available proficient skills for Rogue expertise (from race + class, excluding already expert from feat)
   const availableExpertiseSkills = useMemo(() => {
-    return Array.from(new Set([...finalRacialSkills, ...selectedClassSkills]));
-  }, [finalRacialSkills, selectedClassSkills]);
+    const featExpertise = new Set(
+      racialChoicesConfig?.needsFeat ? racialFeatSelections.expertise || [] : []
+    );
+    return Array.from(new Set([...finalRacialSkills, ...selectedClassSkills])).filter(
+      s => !featExpertise.has(s)
+    );
+  }, [finalRacialSkills, selectedClassSkills, racialChoicesConfig?.needsFeat, racialFeatSelections.expertise]);
 
   // Spellcasting limits
   const spellLimits = useMemo(() => {
@@ -613,8 +636,27 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     for (const l of selectedExtraLanguages) set.add(l);
     for (const l of backgroundLangConfig.fixedLanguages) set.add(l);
     if (classChoicesConfig?.needsDraconicAncestor) set.add('Драконий');
+    if (racialChoicesConfig?.needsFeat) {
+      for (const l of racialFeatSelections.languages || []) set.add(l);
+      for (const l of selectedRacialFeatChoicesConfig?.autoGrants?.languages || []) set.add(l);
+    }
     return set;
-  }, [baseRaceLanguages, selectedExtraLanguages, backgroundLangConfig.fixedLanguages, classChoicesConfig?.needsDraconicAncestor]);
+  }, [
+    baseRaceLanguages,
+    selectedExtraLanguages,
+    backgroundLangConfig.fixedLanguages,
+    classChoicesConfig?.needsDraconicAncestor,
+    racialChoicesConfig?.needsFeat,
+    racialFeatSelections.languages,
+    selectedRacialFeatChoicesConfig?.autoGrants?.languages,
+  ]);
+
+  useEffect(() => {
+    setSelectedBackgroundLanguages(prev => {
+      const filtered = prev.filter(l => !languagesKnownBeforeBackground.has(l));
+      return filtered.length === prev.length ? prev : filtered;
+    });
+  }, [languagesKnownBeforeBackground]);
 
   // Toggle background language choice (with strict limit enforcement)
   const handleToggleBackgroundLanguage = useCallback((lang: string) => {
@@ -3222,7 +3264,7 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
 
                         {isFromRace ? (
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ background: '#5C3A6E', color: '#FFFFFF' }}>
-                            От расы
+                            {baseRacialSkills.includes(skill) ? 'От расы' : 'От черты'}
                           </span>
                         ) : isSelected ? (
                           <span className="text-[10px] font-bold">Выбран</span>

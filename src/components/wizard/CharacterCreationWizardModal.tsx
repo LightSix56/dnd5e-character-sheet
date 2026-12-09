@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import {
   CharacterData, AbilityName, ABILITY_NAMES, ABILITY_FULL, ALL_SKILLS, SKILL_MAP,
   calcModifier, formatModifier, formatAbilityBonus, Attack, SpellEntry, createDefaultCharacter,
@@ -11,7 +11,14 @@ import { DND_COMPENDIUM_CLASSES, type CompendiumClass } from '@/data/compendium/
 import { DND_COMPENDIUM_BACKGROUNDS, type CompendiumBackground } from '@/data/compendium/backgrounds';
 import { DND_COMPENDIUM_SPELLS, type DndSpell } from '@/data/compendium/spells';
 import { DND_COMPENDIUM_FEATS, getFeats, checkFeatPrerequisites, type CompendiumFeat } from '@/data/compendium/feats';
-import { getFeatAbilityBonusFromFeat } from '@/lib/feat-bonus-engine';
+import {
+  getFeatChoicesConfig,
+  createInitialFeatSelections,
+  validateFeatChoices,
+  buildFeatApplicationResult,
+  type FeatChoiceSelections,
+} from '@/lib/feat-choices-engine';
+import { FeatChoicesPanel } from '@/components/shared/FeatChoicesPanel';
 import { GENIE_KINDS, GENIE_KINDS_LIST, type GenieKindId } from '@/data/compendium/warlock-choices';
 import {
   generateFantasyName,
@@ -96,7 +103,8 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
   const [customRacialSkills, setCustomRacialSkills] = useState<string[]>([]);
   // Additional racial choices (Variant Human Feat, High Elf Cantrip, Dwarf Tool, Dragon Ancestry, Languages)
   const [selectedRacialFeatId, setSelectedRacialFeatId] = useState<string>('');
-  const [selectedRacialFeatAbilityBonus, setSelectedRacialFeatAbilityBonus] = useState<AbilityName | null>(null);
+  const [racialFeatSelections, setRacialFeatSelections] = useState<FeatChoiceSelections>({});
+  const racialFeatChoicesRef = useRef<HTMLDivElement | null>(null);
   const [racialFeatSearch, setRacialFeatSearch] = useState<string>('');
   const [selectedRacialCantrip, setSelectedRacialCantrip] = useState<string>('');
   const [selectedRacialTool, setSelectedRacialTool] = useState<string>('Инструменты кузнеца');
@@ -237,22 +245,21 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     return DND_COMPENDIUM_FEATS.find(f => f.id === selectedRacialFeatId) || null;
   }, [selectedRacialFeatId]);
 
-  // Selected racial feat ability bonus configuration
-  const selectedRacialFeatBonusConfig = useMemo(() => {
-    return getFeatAbilityBonusFromFeat(selectedRacialFeat);
-  }, [selectedRacialFeat]);
+  const selectedRacialFeatChoicesConfig = useMemo(() => {
+    return getFeatChoicesConfig(selectedRacialFeat, {
+      level: 1,
+      isWarlock: selectedClass?.id === 'warlock' || selectedClass?.name === 'Колдун',
+    });
+  }, [selectedRacialFeat, selectedClass]);
 
-  // Sync selected racial feat ability bonus
+  const selectedRacialFeatAbilityBonus = racialFeatSelections.abilityBonus ?? null;
+
+  // Reset feat selections if race no longer grants a feat
   useEffect(() => {
-    if (!racialChoicesConfig?.needsFeat || !selectedRacialFeatBonusConfig) {
-      setSelectedRacialFeatAbilityBonus(null);
-    } else if (
-      !selectedRacialFeatAbilityBonus ||
-      !selectedRacialFeatBonusConfig.options.includes(selectedRacialFeatAbilityBonus)
-    ) {
-      setSelectedRacialFeatAbilityBonus(selectedRacialFeatBonusConfig.options[0]);
+    if (!racialChoicesConfig?.needsFeat && (selectedRacialFeatId || Object.keys(racialFeatSelections).length > 0)) {
+      setRacialFeatSelections({});
     }
-  }, [racialChoicesConfig?.needsFeat, selectedRacialFeatBonusConfig, selectedRacialFeatAbilityBonus]);
+  }, [racialChoicesConfig?.needsFeat, selectedRacialFeatId, racialFeatSelections]);
 
   // Final effective racial bonuses map
   const racialBonuses = useMemo<Record<AbilityName, number>>(() => {
@@ -313,13 +320,23 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     return getRacialSkillData(selectedRace, selectedSubrace);
   }, [selectedRace, selectedSubrace]);
 
-  const finalRacialSkills = useMemo(() => {
+  const baseRacialSkills = useMemo(() => {
     const list = [...racialSkillData.fixedSkills];
     for (const s of customRacialSkills) {
       if (!list.includes(s)) list.push(s);
     }
     return list;
   }, [racialSkillData, customRacialSkills]);
+
+  const finalRacialSkills = useMemo(() => {
+    const list = [...baseRacialSkills];
+    if (racialChoicesConfig?.needsFeat && racialFeatSelections.skills) {
+      for (const s of racialFeatSelections.skills) {
+        if (!list.includes(s)) list.push(s);
+      }
+    }
+    return list;
+  }, [baseRacialSkills, racialChoicesConfig?.needsFeat, racialFeatSelections.skills]);
 
   // Base languages granted by race (excluding placeholder text like "на выбор")
   const baseRaceLanguages = useMemo(() => {
@@ -532,7 +549,7 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
 
     // Reset racial choices
     setSelectedRacialFeatId('');
-    setSelectedRacialFeatAbilityBonus(null);
+    setRacialFeatSelections({});
     setSelectedRacialCantrip('');
     setSelectedRacialTool('Инструменты кузнеца');
     setSelectedDragonColor('Красный');
@@ -562,7 +579,7 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
 
     // Reset racial choices on subrace switch
     setSelectedRacialFeatId('');
-    setSelectedRacialFeatAbilityBonus(null);
+    setRacialFeatSelections({});
     setSelectedRacialCantrip('');
     setSelectedRacialTool('Инструменты кузнеца');
     setSelectedDragonColor('Красный');
@@ -846,8 +863,19 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
       if (racialChoicesConfig?.needsFeat && !selectedRacialFeatId) {
         return { valid: false, error: 'Пожалуйста, выберите стартовую черту (Feat).' };
       }
-      if (racialChoicesConfig?.needsFeat && selectedRacialFeatBonusConfig && !selectedRacialFeatAbilityBonus) {
-        return { valid: false, error: 'Пожалуйста, выберите характеристику для бонуса от черты.' };
+      if (racialChoicesConfig?.needsFeat && selectedRacialFeat) {
+        const featValidation = validateFeatChoices(
+          selectedRacialFeat,
+          selectedRacialFeatChoicesConfig,
+          racialFeatSelections,
+          { proficientSkills: baseRacialSkills }
+        );
+        if (!featValidation.valid) {
+          return {
+            valid: false,
+            error: featValidation.missing[0] || 'Пожалуйста, завершите выбор параметров для стартовой черты.'
+          };
+        }
       }
       if (racialChoicesConfig?.needsCantrip && !selectedRacialCantrip) {
         return { valid: false, error: 'Пожалуйста, выберите дополнительный расовый заговор.' };
@@ -1028,8 +1056,19 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                     eqSource.includes('кожан') ? 'Кожаный доспех' : '';
     equippedShield = eqSource.includes('щит');
 
+    const featApp =
+      racialChoicesConfig?.needsFeat && selectedRacialFeat
+        ? buildFeatApplicationResult(
+            selectedRacialFeat,
+            selectedRacialFeatChoicesConfig,
+            racialFeatSelections
+          )
+        : null;
+
     // Dynamic AC calculation based on actual ability modifiers, fighting style, and draconic ancestry
-    const hasDefenseFightingStyle = classChoicesConfig.needsFightingStyle && selectedFightingStyle === 'defense';
+    const hasDefenseFightingStyle =
+      (classChoicesConfig.needsFightingStyle && selectedFightingStyle === 'defense') ||
+      featApp?.fightingStyleId === 'defense';
     const ac = calculateWizardAC(selectedClass.name, equippedArmor, equippedShield, dexMod, conMod, wisMod, {
       hasDefenseFightingStyle,
       isDraconicSorcerer,
@@ -1043,23 +1082,28 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     for (const ab of classSkillConfig.savingThrowProfs) {
       savingThrowProficiencies[ab] = true;
     }
+    for (const ab of featApp?.savingThrowProfs || []) {
+      savingThrowProficiencies[ab] = true;
+    }
 
     // Skill proficiencies map
     const skillProficiencies: Record<string, boolean> = {};
+    const combinedSkillProfs = new Set([...allProficientSkills, ...(featApp?.skillProfs || [])]);
     for (const s of ALL_SKILLS) {
-      skillProficiencies[s] = allProficientSkills.includes(s);
+      skillProficiencies[s] = combinedSkillProfs.has(s);
     }
 
     // Skill expertise map
     const skillExpertise: Record<string, boolean> = {};
+    const combinedExpertise = new Set([...selectedExpertise, ...(featApp?.skillExpertise || [])]);
     for (const s of ALL_SKILLS) {
-      skillExpertise[s] = selectedExpertise.includes(s);
+      skillExpertise[s] = combinedExpertise.has(s);
     }
 
     // Starting gold
     const startingGold = (selectedBackground.startingGold || 10);
 
-    // Languages: Base Race languages + Selected Extra languages + Background languages (+ Draconic for Draconic Sorcerer)
+    // Languages: Base Race languages + Selected Extra languages + Background languages (+ Draconic + Feat languages)
     const baseLangs = (selectedRace?.languages || []).filter(l => !l.toLowerCase().includes('выбор'));
     const bgLangs = backgroundLangConfig.needsChoice
       ? [...backgroundLangConfig.fixedLanguages, ...selectedBackgroundLanguages]
@@ -1068,13 +1112,25 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
       ...baseLangs,
       ...selectedExtraLanguages,
       ...bgLangs,
-      ...(classChoicesConfig.needsDraconicAncestor ? ['Драконий'] : [])
+      ...(classChoicesConfig.needsDraconicAncestor ? ['Драконий'] : []),
+      ...(featApp?.languages || []),
     ]));
-    const toolsList: string[] = [...(selectedBackground.toolProficiencies || [])];
-    if (racialChoicesConfig?.needsTool && selectedRacialTool && !toolsList.includes(selectedRacialTool)) {
-      toolsList.push(selectedRacialTool);
+    const toolsList: string[] = Array.from(new Set([
+      ...(selectedBackground.toolProficiencies || []),
+      ...(racialChoicesConfig?.needsTool && selectedRacialTool ? [selectedRacialTool] : []),
+      ...(featApp?.tools || []),
+    ]));
+    const featExtraProfLines: string[] = [];
+    if (featApp && featApp.weapons.length > 0) {
+      featExtraProfLines.push(`Оружие (черта): ${featApp.weapons.join(', ')}`);
     }
-    const languagesText = `Языки: ${languagesList.join(', ')}\nВладение доспехами и оружием: ${classSkillConfig.template?.armorWeaponProfs || selectedClass.armorWeaponProfs}\nВладение инструментами: ${toolsList.join(', ') || 'Нет'}`;
+    if (featApp && featApp.otherProficiencies.length > 0) {
+      featExtraProfLines.push(`Владения черты: ${featApp.otherProficiencies.join(', ')}`);
+    }
+    const baseProfText = `Языки: ${languagesList.join(', ')}\nВладение доспехами и оружием: ${classSkillConfig.template?.armorWeaponProfs || selectedClass.armorWeaponProfs}\nВладение инструментами: ${toolsList.join(', ') || 'Нет'}`;
+    const languagesText = featExtraProfLines.length > 0
+      ? `${baseProfText}\n${featExtraProfLines.join('\n')}`
+      : baseProfText;
 
     // Features & Traits list
     const traitsList: any[] = [];
@@ -1117,18 +1173,18 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     }
 
     // Racial Feat trait (Variant Human, Custom Lineage)
-    if (racialChoicesConfig?.needsFeat && selectedRacialFeat) {
-      const bonusSuffix = selectedRacialFeatBonusConfig && selectedRacialFeatAbilityBonus
-        ? ` (+1 ${selectedRacialFeatAbilityBonus})`
-        : '';
+    if (racialChoicesConfig?.needsFeat && selectedRacialFeat && featApp) {
       traitsList.push({
         id: `feat-${selectedRacialFeat.id}`,
-        name: `Черта: ${selectedRacialFeat.name}${bonusSuffix}`,
+        name: `Черта: ${selectedRacialFeat.name}${featApp.traitTitleSuffix}`,
         source: selectedRace?.name || 'Раса',
         summary: selectedRacialFeat.summary,
-        description: selectedRacialFeat.description
+        description: selectedRacialFeat.description + featApp.detailsAppendix,
       });
-      featureTextLines.push(`[Черта] ${selectedRacialFeat.name}${bonusSuffix}: ${selectedRacialFeat.description}`);
+      traitsList.push(...featApp.extraTraits);
+      featureTextLines.push(
+        `[Черта] ${selectedRacialFeat.name}${featApp.traitTitleSuffix}: ${selectedRacialFeat.description}${featApp.detailsAppendix}`
+      );
     }
 
     // Racial Cantrip trait (High Elf)
@@ -1425,6 +1481,14 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
         spellsByLevel[1] = selectedSpells.map(name => ({ name, prepared: true }));
       }
     }
+    if (featApp && featApp.spells.length > 0) {
+      for (const sp of featApp.spells) {
+        const existing = spellsByLevel[sp.level] || [];
+        if (!existing.some(e => e.name.toLowerCase() === sp.name.toLowerCase())) {
+          spellsByLevel[sp.level] = [...existing, { name: sp.name, prepared: sp.prepared }];
+        }
+      }
+    }
 
     const equippedSlots: Record<string, any> = {};
     if (equippedArmor) {
@@ -1577,7 +1641,8 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
         ...(spellLimits.isCaster ? selectedCantrips : []),
         ...(racialChoicesConfig?.needsCantrip && selectedRacialCantrip ? [selectedRacialCantrip] : []),
         ...(isCelestialWarlock ? ['Свет', 'Священное пламя'] : []),
-        ...(isUndyingWarlock ? ['Уход за умирающим'] : [])
+        ...(isUndyingWarlock ? ['Уход за умирающим'] : []),
+        ...(featApp?.cantrips || [])
       ])),
       spellsByLevel,
       levelHistory: []
@@ -2240,9 +2305,22 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
 
                           {/* Сетка карточек черт */}
                           {filteredRacialFeats.length > 0 ? (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[320px] overflow-y-auto pr-1">
+                            <div
+                              className={`grid grid-cols-1 sm:grid-cols-2 gap-2 ${
+                                selectedRacialFeat ? 'max-h-[250px]' : 'max-h-[320px]'
+                              } overflow-y-auto pr-1`}
+                            >
                               {filteredRacialFeats.map(feat => {
                                 const isSel = feat.id === selectedRacialFeatId;
+                                const isWarlockSelected = selectedClass?.id === 'warlock' || selectedClass?.name === 'Колдун';
+                                const featCfg = getFeatChoicesConfig(feat, { level: 1, isWarlock: isWarlockSelected });
+                                const badgeText = feat.abilityBonus || featCfg?.cardBadgeText;
+                                const selValidation = isSel && featCfg
+                                  ? validateFeatChoices(feat, featCfg, racialFeatSelections, { proficientSkills: baseRacialSkills })
+                                  : null;
+                                const selApp = isSel && featCfg
+                                  ? buildFeatApplicationResult(feat, featCfg, racialFeatSelections)
+                                  : null;
                                 const prereqStatus = checkFeatPrerequisites(feat, {
                                   stats: finalAbilityScores.totals,
                                   level: 1,
@@ -2259,7 +2337,15 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                                   <button
                                     key={feat.id}
                                     type="button"
-                                    onClick={() => setSelectedRacialFeatId(feat.id)}
+                                    onClick={() => {
+                                      setSelectedRacialFeatId(feat.id);
+                                      setRacialFeatSelections(createInitialFeatSelections(featCfg));
+                                      if (featCfg?.hasInteractiveChoices || featCfg?.abilityBonus) {
+                                        requestAnimationFrame(() => {
+                                          racialFeatChoicesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                                        });
+                                      }
+                                    }}
                                     className={`p-2.5 rounded-lg text-left text-xs cursor-pointer transition-all flex flex-col justify-between gap-1.5 ${
                                       isSel
                                         ? 'font-bold shadow-sm ring-2 ring-[#C9A84C]'
@@ -2282,18 +2368,31 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                                           {feat.nameEn}
                                         </div>
                                       </div>
-                                      {isSel ? (
-                                        <GoldSealCheckIcon size={16} />
-                                      ) : feat.abilityBonus ? (
-                                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded font-bold shrink-0 bg-[#E8D3A2]/90 text-[#5C341F] border border-[#C9A84C]/40">
-                                          {feat.abilityBonus}
-                                        </span>
-                                      ) : null}
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        {badgeText && (
+                                          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded font-bold shrink-0 bg-[#E8D3A2]/90 text-[#5C341F] border border-[#C9A84C]/40">
+                                            {badgeText}
+                                          </span>
+                                        )}
+                                        {isSel && <GoldSealCheckIcon size={16} />}
+                                      </div>
                                     </div>
 
                                     <p className="text-[11px] leading-tight line-clamp-2 text-[#5C341F] opacity-90">
                                       {feat.summary}
                                     </p>
+
+                                    {isSel && featCfg?.hasInteractiveChoices && selValidation && (
+                                      <div
+                                        className={`text-[10px] font-bold pt-1 border-t border-[rgba(201,168,76,0.3)] w-full ${
+                                          selValidation.valid ? 'text-[#2d5f24]' : 'text-[#B45309]'
+                                        }`}
+                                      >
+                                        {selValidation.valid && selApp?.summaryBadge
+                                          ? `✓ ${selApp.summaryBadge}`
+                                          : '↓ Выберите параметры ниже'}
+                                      </div>
+                                    )}
 
                                     {isUnmet && (
                                       <div className="text-[10px] text-[#B45309] font-medium flex items-center gap-1 pt-1 border-t border-[rgba(201,168,76,0.25)] w-full">
@@ -2311,7 +2410,7 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                             </div>
                           )}
 
-                          {/* Selected Feat Details Banner */}
+                          {/* Selected Feat Details & Immediate Choices Banner */}
                           {selectedRacialFeat && (() => {
                             const selectedFeatPrereq = checkFeatPrerequisites(selectedRacialFeat, {
                               stats: finalAbilityScores.totals,
@@ -2324,21 +2423,33 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                               background: selectedBackground?.name,
                             });
 
+                            const preFeatStats: Record<AbilityName, number> = {
+                              'СИЛ': (finalAbilityScores.totals['СИЛ'] || 10) - (selectedRacialFeatAbilityBonus === 'СИЛ' ? 1 : 0),
+                              'ЛОВ': (finalAbilityScores.totals['ЛОВ'] || 10) - (selectedRacialFeatAbilityBonus === 'ЛОВ' ? 1 : 0),
+                              'ТЕЛ': (finalAbilityScores.totals['ТЕЛ'] || 10) - (selectedRacialFeatAbilityBonus === 'ТЕЛ' ? 1 : 0),
+                              'ИНТ': (finalAbilityScores.totals['ИНТ'] || 10) - (selectedRacialFeatAbilityBonus === 'ИНТ' ? 1 : 0),
+                              'МДР': (finalAbilityScores.totals['МДР'] || 10) - (selectedRacialFeatAbilityBonus === 'МДР' ? 1 : 0),
+                              'ХАР': (finalAbilityScores.totals['ХАР'] || 10) - (selectedRacialFeatAbilityBonus === 'ХАР' ? 1 : 0),
+                            };
+
                             return (
                               <div
-                                className="p-3 rounded-lg text-xs space-y-1.5 shadow-sm mt-2"
+                                ref={racialFeatChoicesRef}
+                                className="p-3 rounded-lg text-xs space-y-2 shadow-sm mt-2"
                                 style={{
                                   background: 'rgba(251, 240, 220, 0.95)',
                                   border: '1.5px solid rgba(201, 168, 76, 0.6)'
                                 }}
                               >
-                                <div className="flex items-center justify-between">
+                                <div className="flex items-center justify-between gap-2">
                                   <span className="font-bold text-xs text-[#3D2012]">
                                     {selectedRacialFeat.name} <span className="text-[11px] font-normal text-[#8B6914]">({selectedRacialFeat.nameEn})</span>
                                   </span>
-                                  {selectedRacialFeat.abilityBonus && (
-                                    <span className="text-[11px] font-bold text-[#5C341F] px-2 py-0.5 rounded bg-[#E8D3A2] border border-[#C9A84C]">
-                                      Бонус: {selectedRacialFeat.abilityBonus}
+                                  {(selectedRacialFeat.abilityBonus || selectedRacialFeatChoicesConfig?.cardBadgeText) && (
+                                    <span className="text-[11px] font-bold text-[#5C341F] px-2 py-0.5 rounded bg-[#E8D3A2] border border-[#C9A84C] shrink-0">
+                                      {selectedRacialFeat.abilityBonus
+                                        ? `Бонус: ${selectedRacialFeat.abilityBonus}`
+                                        : selectedRacialFeatChoicesConfig?.cardBadgeText}
                                     </span>
                                   )}
                                 </div>
@@ -2368,84 +2479,31 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                                     </div>
                                   </div>
                                 )}
+
+                                {/* Interactive Feat Choices IMMEDIATELY visible above description */}
+                                {selectedRacialFeatChoicesConfig &&
+                                  (selectedRacialFeatChoicesConfig.hasInteractiveChoices ||
+                                    selectedRacialFeatChoicesConfig.abilityBonus ||
+                                    selectedRacialFeatChoicesConfig.autoGrants) && (
+                                  <FeatChoicesPanel
+                                    feat={selectedRacialFeat}
+                                    config={selectedRacialFeatChoicesConfig}
+                                    selections={racialFeatSelections}
+                                    onChange={setRacialFeatSelections}
+                                    currentStats={preFeatStats}
+                                    proficientSkills={baseRacialSkills}
+                                    knownLanguages={[...baseRaceLanguages, ...selectedExtraLanguages]}
+                                    knownCantrips={selectedRacialCantrip ? [selectedRacialCantrip] : []}
+                                    isWarlock={selectedClass?.id === 'warlock' || selectedClass?.name === 'Колдун'}
+                                  />
+                                )}
+
                                 <div className="text-[11px] font-medium text-[#8B4513]">
                                   {selectedRacialFeat.summary}
                                 </div>
-                                <div className="text-[11px] text-[#3D2012] whitespace-pre-line leading-relaxed pt-1.5 border-t border-[rgba(201,168,76,0.3)] max-h-40 overflow-y-auto">
+                                <div className="text-[11px] text-[#3D2012] whitespace-pre-line leading-relaxed pt-1.5 border-t border-[rgba(201,168,76,0.3)] max-h-36 overflow-y-auto">
                                   {selectedRacialFeat.description}
                                 </div>
-
-                                {/* Interactive Racial Feat Ability Bonus Selector */}
-                                {selectedRacialFeatBonusConfig && (
-                                  <div className="pt-2 border-t border-[rgba(201,168,76,0.35)] space-y-1.5">
-                                    <div className="flex items-center justify-between">
-                                      <span className="text-[11px] font-bold text-[#3D2012] flex items-center gap-1">
-                                        <span>🎯</span>
-                                        <span>
-                                          {selectedRacialFeatBonusConfig.isChoice
-                                            ? 'Выберите характеристику для бонуса (+1):'
-                                            : 'Бонус к характеристике (+1):'}
-                                        </span>
-                                      </span>
-                                      {!selectedRacialFeatBonusConfig.isChoice && (
-                                        <span className="text-[10px] uppercase font-bold text-[#2d5f24] tracking-wide bg-[rgba(74,124,63,0.15)] px-1.5 py-0.5 rounded border border-[rgba(74,124,63,0.3)]">
-                                          Применяется автоматически
-                                        </span>
-                                      )}
-                                    </div>
-
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                                      {selectedRacialFeatBonusConfig.options.map(ability => {
-                                        const isSelected = selectedRacialFeatAbilityBonus === ability;
-                                        const baseWithoutFeat =
-                                          (baseScores[ability] || 10) +
-                                          (racialBonusConfig.fixedBonuses?.[ability] || 0) +
-                                          (customRacialBonuses.includes(ability) ? racialBonusConfig.bonusAmount : 0);
-                                        const nextScore = baseWithoutFeat + 1;
-                                        const isOverCap = nextScore > 20;
-
-                                        return (
-                                          <button
-                                            key={ability}
-                                            type="button"
-                                            onClick={() => setSelectedRacialFeatAbilityBonus(ability)}
-                                            disabled={!selectedRacialFeatBonusConfig.isChoice}
-                                            className={`p-2 rounded border text-left flex items-center justify-between transition-all ${
-                                              isSelected
-                                                ? 'parchment-btn shadow-sm ring-1 ring-[#C9A84C]'
-                                                : 'parchment-btn-secondary hover:bg-[rgba(201,168,76,0.15)]'
-                                            } ${!selectedRacialFeatBonusConfig.isChoice ? 'cursor-default opacity-95' : 'cursor-pointer'}`}
-                                          >
-                                            <div className="flex flex-col">
-                                              <span className="font-bold text-xs">{ABILITY_FULL[ability]}</span>
-                                              <span className="text-[10px] opacity-80">{ability}</span>
-                                            </div>
-                                            <div className="flex items-center gap-1 text-xs font-mono font-bold">
-                                              <span>{baseWithoutFeat}</span>
-                                              <span className="opacity-60">➔</span>
-                                              <span className={isOverCap ? 'text-red-700 font-extrabold' : 'text-emerald-800'}>
-                                                {nextScore}
-                                              </span>
-                                            </div>
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-
-                                    {selectedRacialFeatAbilityBonus && (() => {
-                                      const baseWithoutFeat =
-                                        (baseScores[selectedRacialFeatAbilityBonus] || 10) +
-                                        (racialBonusConfig.fixedBonuses?.[selectedRacialFeatAbilityBonus] || 0) +
-                                        (customRacialBonuses.includes(selectedRacialFeatAbilityBonus) ? racialBonusConfig.bonusAmount : 0);
-                                      return baseWithoutFeat >= 20 ? (
-                                        <p className="text-[10px] text-[#B45309] font-medium flex items-center gap-1">
-                                          <WarningSignIcon size={11} className="shrink-0" />
-                                          <span>Значение характеристики уже достигло 20 (максимум D&D 5e). Бонус не увеличит её выше 20.</span>
-                                        </p>
-                                      ) : null;
-                                    })()}
-                                  </div>
-                                )}
                               </div>
                             );
                           })()}
@@ -4883,12 +4941,15 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                 {racialChoicesConfig && (racialChoicesConfig.needsFeat || racialChoicesConfig.needsCantrip || racialChoicesConfig.needsTool || racialChoicesConfig.needsDragonColor) && (
                   <div className="text-xs space-y-1 pt-1 border-t" style={{ borderColor: 'rgba(201, 168, 76, 0.25)' }}>
                     <div className="font-semibold text-[#5C341F]">📜 Расовые особенности и выбор:</div>
-                    {racialChoicesConfig.needsFeat && selectedRacialFeat && (
-                      <div className="text-[11px] text-[#3D2012]">
-                        <strong>Стартовая черта: </strong>{selectedRacialFeat.name}
-                        {selectedRacialFeatBonusConfig && selectedRacialFeatAbilityBonus ? ` (+1 к ${ABILITY_FULL[selectedRacialFeatAbilityBonus]})` : ''}
-                      </div>
-                    )}
+                    {racialChoicesConfig.needsFeat && selectedRacialFeat && (() => {
+                      const preview = buildFeatApplicationResult(selectedRacialFeat, selectedRacialFeatChoicesConfig, racialFeatSelections);
+                      return (
+                        <div className="text-[11px] text-[#3D2012]">
+                          <strong>Стартовая черта: </strong>{selectedRacialFeat.name}
+                          {preview.summaryBadge ? ` (${preview.summaryBadge})` : ''}
+                        </div>
+                      );
+                    })()}
                     {racialChoicesConfig.needsCantrip && selectedRacialCantrip && (
                       <div className="text-[11px] text-[#3D2012]">
                         <strong>Расовый заговор: </strong>{selectedRacialCantrip}

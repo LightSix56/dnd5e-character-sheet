@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
   CharacterData,
   AbilityName,
@@ -61,7 +61,14 @@ import {
   GENIE_KINDS_LIST,
   WARLOCK_MYSTIC_ARCANUM_SPELLS,
 } from '@/data/compendium/warlock-choices';
-import { getFeatAbilityBonusFromFeat } from '@/lib/feat-bonus-engine';
+import {
+  getFeatChoicesConfig,
+  createInitialFeatSelections,
+  validateFeatChoices,
+  buildFeatApplicationResult,
+  type FeatChoiceSelections,
+} from '@/lib/feat-choices-engine';
+import { FeatChoicesPanel } from '@/components/shared/FeatChoicesPanel';
 import { FIGHTING_STYLES } from '@/components/wizard/wizard-helpers';
 import {
   AutocompleteInput,
@@ -374,31 +381,44 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       (f.abilityBonus && f.abilityBonus.toLowerCase().includes(q))
     );
   }, [allFeats, featSearch]);
+  const existingProficientSkills = useMemo(
+    () =>
+      Object.entries(char.skillProficiencies || {})
+        .filter(([, v]) => Boolean(v))
+        .map(([k]) => k),
+    [char.skillProficiencies]
+  );
+  const existingExpertiseSkills = useMemo(
+    () =>
+      Object.entries(char.skillExpertise || {})
+        .filter(([, v]) => Boolean(v))
+        .map(([k]) => k),
+    [char.skillExpertise]
+  );
+
   const [selectedFeatId, setSelectedFeatId] = useState<string>(
     allFeats[0]?.id || 'alert'
   );
   const selectedFeat = allFeats.find(f => f.id === selectedFeatId);
+  const featChoicesRef = useRef<HTMLDivElement | null>(null);
 
-  const selectedFeatBonusConfig = useMemo(() => {
-    return getFeatAbilityBonusFromFeat(selectedFeat);
-  }, [selectedFeat]);
+  const isWarlockChar = normalizeClassName(char.className || '') === 'Колдун';
 
-  const [selectedFeatAbilityBonus, setSelectedFeatAbilityBonus] = useState<AbilityName | null>(() => {
-    const cfg = getFeatAbilityBonusFromFeat(allFeats[0]);
-    return cfg?.options[0] || null;
-  });
+  const selectedFeatChoicesConfig = useMemo(() => {
+    return getFeatChoicesConfig(selectedFeat, {
+      level: newLevel,
+      isWarlock: isWarlockChar,
+    });
+  }, [selectedFeat, newLevel, isWarlockChar]);
 
-  // When selected feat changes, keep choice if still in options, otherwise select first available
-  useEffect(() => {
-    if (selectedFeatBonusConfig && selectedFeatBonusConfig.options.length > 0) {
-      setSelectedFeatAbilityBonus(prev => {
-        if (prev && selectedFeatBonusConfig.options.includes(prev)) return prev;
-        return selectedFeatBonusConfig.options[0];
-      });
-    } else {
-      setSelectedFeatAbilityBonus(null);
-    }
-  }, [selectedFeatBonusConfig]);
+  const [featSelections, setFeatSelections] = useState<FeatChoiceSelections>(() =>
+    createInitialFeatSelections(
+      getFeatChoicesConfig(allFeats[0], {
+        level: newLevel,
+        isWarlock: normalizeClassName(char.className || '') === 'Колдун',
+      })
+    )
+  );
 
   // ASI Cap calculation (max 20 per 5e rules)
   const score1 = getTotalScore(char, asiAbility1);
@@ -807,9 +827,35 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       }
     }
 
+    if (isASI && asiChoice === 'feat') {
+      if (!selectedFeat) {
+        errs.push('Необходимо выбрать черту.');
+      } else {
+        const featValidation = validateFeatChoices(
+          selectedFeat,
+          selectedFeatChoicesConfig,
+          featSelections,
+          {
+            proficientSkills: existingProficientSkills,
+            expertiseSkills: existingExpertiseSkills,
+          }
+        );
+        for (const msg of featValidation.missing) {
+          errs.push(msg);
+        }
+      }
+    }
+
     return errs;
   }, [
     isASIOverCap,
+    isASI,
+    asiChoice,
+    selectedFeat,
+    selectedFeatChoicesConfig,
+    featSelections,
+    existingProficientSkills,
+    existingExpertiseSkills,
     isSubclassChoice,
     availableSubclasses,
     chosenSubclass,
@@ -1131,19 +1177,24 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       }
     }
 
-    // Feat trait
+    // Feat trait & choices
     let featName: string | undefined = undefined;
     let featBonusStat: AbilityName | undefined = undefined;
-    if (isASI && asiChoice === 'feat' && selectedFeat) {
-      featBonusStat = selectedFeatAbilityBonus || (selectedFeatBonusConfig?.options[0]) || undefined;
-      featName = featBonusStat ? `${selectedFeat.name} (+1 ${featBonusStat})` : selectedFeat.name;
+    const featApp =
+      isASI && asiChoice === 'feat' && selectedFeat
+        ? buildFeatApplicationResult(selectedFeat, selectedFeatChoicesConfig, featSelections)
+        : null;
+    if (isASI && asiChoice === 'feat' && selectedFeat && featApp) {
+      featBonusStat = featApp.abilityBonus;
+      featName = `${selectedFeat.name}${featApp.traitTitleSuffix}`;
       addedTraits.push({
         id: `feat-${newLevel}-${Math.random().toString(36).slice(2, 8)}`,
         name: featName,
         source: `Черта (${newLevel} ур.)`,
         summary: selectedFeat.summary,
-        description: selectedFeat.description,
+        description: selectedFeat.description + featApp.detailsAppendix,
       });
+      addedTraits.push(...featApp.extraTraits);
     }
 
     // Spells: Auto-granted + Racial + User learned (deduplicated by name)
@@ -1201,6 +1252,20 @@ export const LevelUpModal = React.memo(function LevelUpModal({
           level: ls.level,
           prepared: ls.prepared,
         });
+      }
+    }
+
+    if (featApp) {
+      for (const fsp of featApp.spells) {
+        const key = fsp.name.trim().toLowerCase();
+        if (key && !seenSpellNames.has(key)) {
+          seenSpellNames.add(key);
+          combinedSpells.push({
+            name: fsp.name.trim(),
+            level: fsp.level,
+            prepared: fsp.prepared,
+          });
+        }
       }
     }
 
@@ -1433,7 +1498,29 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       }
     }
 
-    const combinedProfText = [drakewardenProfText, giantProfText, rogueToolsProfText, bladesingerProfText]
+    const featProfLines: string[] = [];
+    if (featApp) {
+      for (const ab of featApp.savingThrowProfs) {
+        if (!char.savingThrowProficiencies?.[ab] && !calculatedNewSavingThrowProfs.includes(ab)) {
+          calculatedNewSavingThrowProfs.push(ab);
+        }
+      }
+      if (featApp.languages.length > 0) featProfLines.push(`Языки (черта): ${featApp.languages.join(', ')}`);
+      if (featApp.tools.length > 0) featProfLines.push(`Инструменты (черта): ${featApp.tools.join(', ')}`);
+      if (featApp.weapons.length > 0) featProfLines.push(`Оружие (черта): ${featApp.weapons.join(', ')}`);
+      if (featApp.otherProficiencies.length > 0) featProfLines.push(`Владения черты: ${featApp.otherProficiencies.join(', ')}`);
+      if (featApp.noteSummary) extraNotes.push(featApp.noteSummary);
+    }
+    const featSkillProfs = (featApp?.skillProfs || []).filter(s => !char.skillProficiencies?.[s]);
+    const featExpertise = (featApp?.skillExpertise || []).filter(s => !char.skillExpertise?.[s]);
+
+    const combinedProfText = [
+      drakewardenProfText,
+      giantProfText,
+      rogueToolsProfText,
+      bladesingerProfText,
+      ...featProfLines,
+    ]
       .filter(Boolean)
       .join('\n');
 
@@ -1447,6 +1534,7 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       ...newCantrips.filter(c => c.trim()),
       ...(choicesConfig.needsPactBoon && selectedPactBoon === 'tome' ? selectedTomeCantrips : []),
       ...giantCantrips,
+      ...(featApp?.cantrips || []),
     ]));
 
     return {
@@ -1463,7 +1551,7 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       selectedFightingStyle:
         choicesConfig.needsFightingStyle && selectedFightingStyle
           ? selectedFightingStyle
-          : undefined,
+          : featApp?.fightingStyleId || undefined,
       addedTraits,
       spellSlotsGained: newSpellSlots || undefined,
       notes: fullNotes,
@@ -1477,8 +1565,9 @@ export const LevelUpModal = React.memo(function LevelUpModal({
         ...primalKnowledgeSkillProfs,
         ...warlockInvocationSkillProfs,
         ...bladesingerSkillProfs,
+        ...featSkillProfs,
       ])),
-      newSkillExpertise: Array.from(new Set([...selectedExpertise, ...scoutSkillExpertise])),
+      newSkillExpertise: Array.from(new Set([...selectedExpertise, ...scoutSkillExpertise, ...featExpertise])),
       newAttacks: [],
       newProficienciesText: combinedProfText,
       newEquipmentText: '',
@@ -3917,9 +4006,27 @@ export const LevelUpModal = React.memo(function LevelUpModal({
 
                   {/* Сетка карточек черт */}
                   {filteredFeats.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[320px] overflow-y-auto pr-1">
+                    <div
+                      className={`grid grid-cols-1 sm:grid-cols-2 gap-2 ${
+                        selectedFeat ? 'max-h-[250px]' : 'max-h-[320px]'
+                      } overflow-y-auto pr-1`}
+                    >
                       {filteredFeats.map(f => {
                         const isSel = f.id === selectedFeatId;
+                        const featCfg = getFeatChoicesConfig(f, {
+                          level: newLevel,
+                          isWarlock: normClass === 'Колдун',
+                        });
+                        const badgeText = f.abilityBonus || featCfg?.cardBadgeText;
+                        const selValidation = isSel && featCfg
+                          ? validateFeatChoices(f, featCfg, featSelections, {
+                              proficientSkills: existingProficientSkills,
+                              expertiseSkills: existingExpertiseSkills,
+                            })
+                          : null;
+                        const selApp = isSel && featCfg
+                          ? buildFeatApplicationResult(f, featCfg, featSelections)
+                          : null;
                         const prereqStatus = checkFeatPrerequisites(f, {
                           stats: {
                             'СИЛ': getTotalScore(char, 'СИЛ'),
@@ -3943,7 +4050,15 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                           <button
                             key={f.id}
                             type="button"
-                            onClick={() => setSelectedFeatId(f.id)}
+                            onClick={() => {
+                              setSelectedFeatId(f.id);
+                              setFeatSelections(createInitialFeatSelections(featCfg));
+                              if (featCfg?.hasInteractiveChoices || featCfg?.abilityBonus) {
+                                requestAnimationFrame(() => {
+                                  featChoicesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                                });
+                              }
+                            }}
                             className={`p-2.5 rounded-lg text-left text-xs cursor-pointer transition-all flex flex-col justify-between gap-1.5 ${
                               isSel
                                 ? 'font-bold shadow-sm ring-2 ring-[#C9A84C]'
@@ -3966,18 +4081,31 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                                   {f.nameEn}
                                 </div>
                               </div>
-                              {isSel ? (
-                                <GoldSealCheckIcon size={16} />
-                              ) : f.abilityBonus ? (
-                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded font-bold shrink-0 bg-[#E8D3A2]/90 text-[#5C341F] border border-[#C9A84C]/40">
-                                  {f.abilityBonus}
-                                </span>
-                              ) : null}
+                              <div className="flex items-center gap-1 shrink-0">
+                                {badgeText && (
+                                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded font-bold shrink-0 bg-[#E8D3A2]/90 text-[#5C341F] border border-[#C9A84C]/40">
+                                    {badgeText}
+                                  </span>
+                                )}
+                                {isSel && <GoldSealCheckIcon size={16} />}
+                              </div>
                             </div>
 
                             <p className="text-[11px] leading-tight line-clamp-2 text-[#5C341F] opacity-90">
                               {f.summary}
                             </p>
+
+                            {isSel && featCfg?.hasInteractiveChoices && selValidation && (
+                              <div
+                                className={`text-[10px] font-bold pt-1 border-t border-[rgba(201,168,76,0.3)] w-full ${
+                                  selValidation.valid ? 'text-[#2d5f24]' : 'text-[#B45309]'
+                                }`}
+                              >
+                                {selValidation.valid && selApp?.summaryBadge
+                                  ? `✓ ${selApp.summaryBadge}`
+                                  : '↓ Выберите параметры ниже'}
+                              </div>
+                            )}
 
                             {isUnmet && (
                               <div className="text-[10px] text-[#B45309] font-medium flex items-center gap-1 pt-1 border-t border-[rgba(201,168,76,0.25)] w-full">
@@ -3995,7 +4123,7 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                     </div>
                   )}
 
-                  {/* Выбранная черта: детальный баннер */}
+                  {/* Выбранная черта: детальный баннер и выбор параметров */}
                   {selectedFeat && (() => {
                     const selectedFeatPrereq = checkFeatPrerequisites(selectedFeat, {
                       stats: {
@@ -4015,21 +4143,33 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                       background: char.background,
                     });
 
+                    const currentCharStats: Record<AbilityName, number> = {
+                      'СИЛ': getTotalScore(char, 'СИЛ'),
+                      'ЛОВ': getTotalScore(char, 'ЛОВ'),
+                      'ТЕЛ': getTotalScore(char, 'ТЕЛ'),
+                      'ИНТ': getTotalScore(char, 'ИНТ'),
+                      'МДР': getTotalScore(char, 'МДР'),
+                      'ХАР': getTotalScore(char, 'ХАР'),
+                    };
+
                     return (
                       <div
-                        className="p-3 rounded-lg text-xs space-y-1.5 shadow-sm mt-2"
+                        ref={featChoicesRef}
+                        className="p-3 rounded-lg text-xs space-y-2 shadow-sm mt-2"
                         style={{
                           background: 'rgba(251, 240, 220, 0.95)',
                           border: '1.5px solid rgba(201, 168, 76, 0.6)',
                         }}
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-xs text-[#3D2012]">
                             {selectedFeat.name} <span className="text-[11px] font-normal text-[#8B6914]">({selectedFeat.nameEn})</span>
                           </span>
-                          {selectedFeat.abilityBonus && (
-                            <span className="text-[11px] font-bold text-[#5C341F] px-2 py-0.5 rounded bg-[#E8D3A2] border border-[#C9A84C]">
-                              Бонус: {selectedFeat.abilityBonus}
+                          {(selectedFeat.abilityBonus || selectedFeatChoicesConfig?.cardBadgeText) && (
+                            <span className="text-[11px] font-bold text-[#5C341F] px-2 py-0.5 rounded bg-[#E8D3A2] border border-[#C9A84C] shrink-0">
+                              {selectedFeat.abilityBonus
+                                ? `Бонус: ${selectedFeat.abilityBonus}`
+                                : selectedFeatChoicesConfig?.cardBadgeText}
                             </span>
                           )}
                         </div>
@@ -4059,70 +4199,32 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                             </div>
                           </div>
                         )}
+
+                        {/* Interactive Feat Choices IMMEDIATELY visible above description */}
+                        {selectedFeatChoicesConfig &&
+                          (selectedFeatChoicesConfig.hasInteractiveChoices ||
+                            selectedFeatChoicesConfig.abilityBonus ||
+                            selectedFeatChoicesConfig.autoGrants) && (
+                          <FeatChoicesPanel
+                            feat={selectedFeat}
+                            config={selectedFeatChoicesConfig}
+                            selections={featSelections}
+                            onChange={setFeatSelections}
+                            currentStats={currentCharStats}
+                            proficientSkills={existingProficientSkills}
+                            expertiseSkills={existingExpertiseSkills}
+                            knownCantrips={char.cantrips || []}
+                            knownSpells={Array.from(baseKnownSpells)}
+                            isWarlock={normClass === 'Колдун'}
+                          />
+                        )}
+
                         <div className="text-[11px] font-medium text-[#8B4513]">
                           {selectedFeat.summary}
                         </div>
-                        <div className="text-[11px] text-[#3D2012] whitespace-pre-line leading-relaxed pt-1.5 border-t border-[rgba(201,168,76,0.3)] max-h-40 overflow-y-auto">
+                        <div className="text-[11px] text-[#3D2012] whitespace-pre-line leading-relaxed pt-1.5 border-t border-[rgba(201,168,76,0.3)] max-h-36 overflow-y-auto">
                           {selectedFeat.description}
                         </div>
-
-                        {/* Interactive Feat Ability Bonus Selector */}
-                        {selectedFeatBonusConfig && (
-                          <div className="pt-2 border-t border-[rgba(201,168,76,0.35)] space-y-1.5">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[11px] font-bold text-[#3D2012] flex items-center gap-1">
-                                <span>🎯</span>
-                                <span>{selectedFeatBonusConfig.isChoice ? 'Выберите характеристику для бонуса (+1):' : 'Бонус к характеристике (+1):'}</span>
-                              </span>
-                              {!selectedFeatBonusConfig.isChoice && (
-                                <span className="text-[10px] uppercase font-bold text-[#2d5f24] tracking-wide bg-[rgba(74,124,63,0.15)] px-1.5 py-0.5 rounded border border-[rgba(74,124,63,0.3)]">
-                                  Применяется автоматически
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                              {selectedFeatBonusConfig.options.map(ability => {
-                                const isSelected = selectedFeatAbilityBonus === ability;
-                                const currentScore = getTotalScore(char, ability);
-                                const nextScore = currentScore + 1;
-                                const isOverCap = nextScore > 20;
-
-                                return (
-                                  <button
-                                    key={ability}
-                                    type="button"
-                                    onClick={() => setSelectedFeatAbilityBonus(ability)}
-                                    disabled={!selectedFeatBonusConfig.isChoice}
-                                    className={`p-2 rounded border text-left flex items-center justify-between transition-all ${
-                                      isSelected
-                                        ? 'parchment-btn shadow-sm ring-1 ring-[#C9A84C]'
-                                        : 'parchment-btn-secondary hover:bg-[rgba(201,168,76,0.15)]'
-                                    } ${!selectedFeatBonusConfig.isChoice ? 'cursor-default opacity-95' : 'cursor-pointer'}`}
-                                  >
-                                    <div className="flex flex-col">
-                                      <span className="font-bold text-xs">{ABILITY_FULL[ability]}</span>
-                                      <span className="text-[10px] opacity-80">{ability}</span>
-                                    </div>
-                                    <div className="flex items-center gap-1 text-xs font-mono font-bold">
-                                      <span>{currentScore}</span>
-                                      <span className="opacity-60">➔</span>
-                                      <span className={isOverCap ? 'text-red-700 font-extrabold' : 'text-emerald-800'}>
-                                        {nextScore}
-                                      </span>
-                                    </div>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                            {selectedFeatAbilityBonus && getTotalScore(char, selectedFeatAbilityBonus) >= 20 && (
-                              <p className="text-[10px] text-[#B45309] font-medium flex items-center gap-1">
-                                <WarningSignIcon size={11} className="shrink-0" />
-                                <span>Значение характеристики уже равно 20 (максимум D&D 5e). Бонус не увеличит её выше 20.</span>
-                              </p>
-                            )}
-                          </div>
-                        )}
                       </div>
                     );
                   })()}
@@ -4689,16 +4791,19 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                 {ABILITY_FULL[asiAbility2]} +1
               </p>
             )}
-            {isASI && asiChoice === 'feat' && selectedFeat && (
-              <p>
-                • Получена черта: <strong>{selectedFeat.name}</strong>
-                {selectedFeatAbilityBonus && (
-                  <span className="ml-1 text-emerald-800 font-bold">
-                    (+1 к {ABILITY_FULL[selectedFeatAbilityBonus]})
-                  </span>
-                )}
-              </p>
-            )}
+            {isASI && asiChoice === 'feat' && selectedFeat && (() => {
+              const preview = buildFeatApplicationResult(selectedFeat, selectedFeatChoicesConfig, featSelections);
+              return (
+                <p>
+                  • Получена черта: <strong>{selectedFeat.name}</strong>
+                  {preview.summaryBadge && (
+                    <span className="ml-1 text-[#2d5f24] font-bold">
+                      ({preview.summaryBadge})
+                    </span>
+                  )}
+                </p>
+              );
+            })()}
             {autoSpells.length > 0 && (
               <p>
                 • Авто-заклинания:{' '}

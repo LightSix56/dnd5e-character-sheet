@@ -111,19 +111,19 @@ export function getAutoGrantedSpellsForLevel(
     }
 
     // Path of the Ancestral Guardian: Clairvoyance & Augury at level 10
-    if (subLower.includes('предок') || subLower.includes('предков') || subLower.includes('ancestral')) {
+    if (subLower.includes('предок') || subLower.includes('предка') || subLower.includes('предков') || subLower.includes('ancestral')) {
       if (newLevel === 10) {
         result.push({
           name: 'Подсматривание',
           level: 3,
           prepared: true,
-          source: 'Путь хранителя предков: Совет предков',
+          source: 'Путь предка-хранителя: Совет предков',
         });
         result.push({
           name: 'Гадание',
           level: 2,
           prepared: true,
-          source: 'Путь хранителя предков: Совет предков',
+          source: 'Путь предка-хранителя: Совет предков',
         });
       }
     }
@@ -199,7 +199,7 @@ export function getAutoGrantedSpellsForLevel(
         name: 'Чудотворство',
         level: 0,
         prepared: true,
-        source: 'Архетип: Драконий страж',
+        source: 'Архетип: Наездник на дрейке',
       });
     }
   }

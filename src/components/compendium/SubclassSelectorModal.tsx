@@ -99,7 +99,11 @@ export function SubclassSelectorModal({ classNameString, currentSubclass, onSele
                     <div className="text-[10px] opacity-70">{sc.nameEn}</div>
                   </div>
                   {sc.source && (
-                    <span className="text-[9px] px-1 py-0.5 rounded font-mono font-bold" style={{ background: 'rgba(139, 105, 20, 0.15)', color: '#5C341F' }}>
+                    <span
+                      title={sc.source}
+                      className="text-[9px] px-1 py-0.5 rounded font-mono font-bold shrink-0 max-w-[96px] truncate"
+                      style={{ background: 'rgba(139, 105, 20, 0.15)', color: '#5C341F' }}
+                    >
                       {sc.source}
                     </span>
                   )}
@@ -126,7 +130,7 @@ export function SubclassSelectorModal({ classNameString, currentSubclass, onSele
                   <div className="text-xs font-semibold" style={{ color: '#8B6914' }}>
                     {selectedSubclass.nameEn}
                   </div>
-                  <p className="text-xs mt-2 leading-relaxed" style={{ color: '#4A2A18' }}>
+                  <p className="text-xs mt-2 leading-relaxed whitespace-pre-line" style={{ color: '#4A2A18' }}>
                     {selectedSubclass.description}
                   </p>
                 </div>

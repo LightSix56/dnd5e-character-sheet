@@ -631,7 +631,7 @@ export function getLevelUpChoicesConfig(
     }
 
     // 4.2. Genie Kind at Level 1 (if patron is Genie)
-    if (rawSubclass.includes('джинн') || rawSubclass.includes('genie')) {
+    if (rawSubclass.includes('джинн') || rawSubclass.includes('гений') || rawSubclass.includes('genie')) {
       const hasGenieKindInTraits = (char.traitsList || []).some(t =>
         (t.name && t.name.includes('Вид джинна')) || (t.id && t.id.startsWith('genie-'))
       );

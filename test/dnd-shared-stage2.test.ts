@@ -111,12 +111,12 @@ test('dnd-shared stage 2: progression, spells, warlock choices, and barbarian ex
   const cleric = { ...createDefaultCharacter(), className: 'Жрец', level: 1, subclass: 'Домен жизни' };
   assert.equal(isSpellAllowedForCharacter(cleric, 'Благословение').allowed, true);
 
-  assert.equal(WARLOCK_INVOCATIONS.length, 53);
+  assert.equal(WARLOCK_INVOCATIONS.length, 46);
   assert.equal(WARLOCK_PACT_BOONS_LIST.length, 4);
   assert.ok(WARLOCK_PACT_BOONS.blade);
   assert.equal(GENIE_KINDS_LIST.length, 4);
   assert.ok(GENIE_KINDS.dao);
-  assert.ok(WARLOCK_MYSTIC_ARCANUM_SPELLS[6].length > 0);
+  assert.equal(Object.keys(WARLOCK_MYSTIC_ARCANUM_SPELLS).length, 0);
   const agonizing = WARLOCK_INVOCATIONS.find(i => i.id === 'agonizing-blast')!;
   assert.equal(isInvocationAvailable(agonizing, 2, undefined, ['Мистический заряд']), true);
 

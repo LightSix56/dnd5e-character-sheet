@@ -7,10 +7,14 @@ import {
   getRacialHPBonusPerLevel,
 } from '../src/data/compendium/race-progression';
 
-test('dnd-shared core bundle: spells have >= 525 entries and no combat/master fields', () => {
+test('dnd-shared core bundle: spells have 402 active entries (0-5 circles) and no combat/master fields', () => {
   assert.ok(
-    DND_COMPENDIUM_SPELLS.length >= 525,
-    `Expected >= 525 spells, got ${DND_COMPENDIUM_SPELLS.length}`
+    DND_COMPENDIUM_SPELLS.length >= 402,
+    `Expected >= 402 active spells, got ${DND_COMPENDIUM_SPELLS.length}`
+  );
+  assert.ok(
+    DND_COMPENDIUM_SPELLS.every(s => s.level <= 5),
+    'Active spells must be 0-5 circles only'
   );
 
   for (const s of DND_COMPENDIUM_SPELLS) {

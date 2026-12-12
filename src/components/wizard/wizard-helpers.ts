@@ -1025,7 +1025,7 @@ export function getClassLevel1ChoicesConfig(
   const isSorcerer = normClass.includes('чародей') || normClass.includes('sorcerer');
   const isDraconicSorcerer = isSorcerer && (normSubclass.includes('draconic') || normSubclass.includes('дракон'));
   const isWarlock = normClass.includes('колдун') || normClass.includes('warlock');
-  const isGenieWarlock = isWarlock && (normSubclass.includes('genie') || normSubclass.includes('джинн'));
+  const isGenieWarlock = isWarlock && (normSubclass.includes('genie') || normSubclass.includes('джинн') || normSubclass.includes('гений'));
 
   return {
     needsFightingStyle: isFighter,

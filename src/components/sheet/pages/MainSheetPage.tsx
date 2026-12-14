@@ -1,6 +1,6 @@
 'use client';
 
-import { levelUpGate } from '@/lib/xp-thresholds';
+import { levelUpGate, MAX_LEVEL } from '@/lib/xp-thresholds';
 import React from 'react';
 import type {
   CharacterData,
@@ -267,7 +267,7 @@ export const MainSheetPage = React.memo(function MainSheetPage({
                   <button onClick={() => char.level > 1 && setShowLevelDown(true)} disabled={char.level <= 1}
                     className="parchment-level-btn" title="Понизить">−</button>
                   <button onClick={() => levelGate.allowed && setShowLevelUp(true)} disabled={!levelGate.allowed}
-                    className="parchment-level-btn" title={levelGate.reason || 'Повысить'}>+</button>
+                    className="parchment-level-btn" title={levelGate.reason || (char.level >= MAX_LEVEL ? `Максимальный уровень (${MAX_LEVEL})` : 'Повысить')}>+</button>
                   <button onClick={() => setShowHistory(true)} className="parchment-level-btn" title="История уровней"><ScrollIcon size={14} /></button>
                 </div>
                 {levelGate.reason && (

@@ -26,9 +26,9 @@ test('Artificer Subclasses: Exactly 4 official subclasses exist from dnd.su and 
   }
 });
 
-test('Artificer Subclasses: Every subclass has features for milestone levels 3, 5, 9, and 15', () => {
+test('Artificer Subclasses: Every subclass has features for active milestone levels 3, 5, and 9', () => {
   const artClass = DND_COMPENDIUM_CLASSES.find(c => c.id === 'artificer')!;
-  const expectedLevels = [3, 5, 9, 15];
+  const expectedLevels = [3, 5, 9];
 
   for (const sub of artClass.subclasses) {
     for (const lvl of expectedLevels) {

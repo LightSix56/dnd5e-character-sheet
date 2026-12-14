@@ -6,7 +6,7 @@ import { DND_COMPENDIUM_SPELLS, findSpellByName } from '../src/data/compendium/s
 import { getAutoGrantedSpellsForLevel } from '../src/data/compendium/auto-spells-engine';
 
 describe('Auto-Spells Progression Engine & Smite Spells Compendium', () => {
-  it('1. Paladin 2 gains Божественная кара', () => {
+  it('1. Paladin 2 does NOT auto-grant hidden Божественная кара as a spell (class feature)', () => {
     const paladinRu = {
       name: 'Утер',
       className: 'Паладин',
@@ -14,23 +14,16 @@ describe('Auto-Spells Progression Engine & Smite Spells Compendium', () => {
     } as CharacterData;
 
     const spellsAtLvl2 = getAutoGrantedSpellsForLevel(paladinRu, 2);
-    const divineSmite = spellsAtLvl2.find(s => s.name === 'Божественная кара');
+    assert.ok(!spellsAtLvl2.some(s => s.name === 'Божественная кара'));
 
-    assert.ok(divineSmite, 'Paladin must gain Божественная кара at level 2');
-    assert.strictEqual(divineSmite.level, 1);
-    assert.strictEqual(divineSmite.prepared, true);
-    assert.strictEqual(divineSmite.source, 'Паладин: Божественная кара');
-
-    // English casing check
     const paladinEn = {
       name: 'Arthur',
       className: 'paladin',
       level: 1,
     } as CharacterData;
     const spellsEn = getAutoGrantedSpellsForLevel(paladinEn, 2);
-    assert.ok(spellsEn.some(s => s.name === 'Божественная кара'));
+    assert.ok(!spellsEn.some(s => s.name === 'Божественная кара'));
 
-    // Should NOT gain at level 1 or 3
     const spellsAtLvl1 = getAutoGrantedSpellsForLevel(paladinRu, 1);
     assert.ok(!spellsAtLvl1.some(s => s.name === 'Божественная кара'));
 
@@ -174,16 +167,6 @@ describe('Auto-Spells Progression Engine & Smite Spells Compendium', () => {
   it('6. All 7 smite spells exist in DND_COMPENDIUM_SPELLS', () => {
     const smites = [
       {
-        name: 'Божественная кара',
-        nameEn: 'Divine Smite',
-        level: 1,
-        school: 'Воплощение',
-        castingTime: '1 попадание',
-        range: 'На себя',
-        damage: '2d8',
-        damageType: 'излучение',
-      },
-      {
         name: 'Громовая кара',
         nameEn: 'Thunderous Smite',
         level: 1,
@@ -206,7 +189,7 @@ describe('Auto-Spells Progression Engine & Smite Spells Compendium', () => {
         save: 'Мудрость',
       },
       {
-        name: 'Обжигающая кара',
+        name: 'Палящая кара',
         nameEn: 'Searing Smite',
         level: 1,
         school: 'Воплощение',
@@ -228,7 +211,7 @@ describe('Auto-Spells Progression Engine & Smite Spells Compendium', () => {
         save: 'Телосложение',
       },
       {
-        name: 'Ошеломляющая кара',
+        name: 'Оглушающая кара',
         nameEn: 'Staggering Smite',
         level: 4,
         school: 'Очарование',

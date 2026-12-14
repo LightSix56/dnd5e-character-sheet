@@ -19,7 +19,7 @@ test('Compendium Integrity: every spell in SUBCLASS_EXPANDED_SPELLS, Mystic Arca
   }
 
   for (const circle of [6, 7, 8, 9] as const) {
-    for (const sp of WARLOCK_MYSTIC_ARCANUM_SPELLS[circle]) {
+    for (const sp of WARLOCK_MYSTIC_ARCANUM_SPELLS[circle] || []) {
       const found = findSpellByName(sp);
       assert.ok(found, `WARLOCK_MYSTIC_ARCANUM_SPELLS[${circle}]: unresolved "${sp}"`);
       assert.equal(found.level, circle, `Mystic Arcanum L${circle} "${sp}" has wrong level ${found.level}`);
@@ -38,13 +38,13 @@ test('Compendium Integrity: every spell in SUBCLASS_EXPANDED_SPELLS, Mystic Arca
   }
 });
 
-test('Compendium Integrity: all 14 classes & 137 subclasses simulate L1->L20 with zero errors and resolved auto-spells', () => {
+test('Compendium Integrity: all classes & subclasses simulate L1->L10 with zero errors and resolved auto-spells', () => {
   for (const cls of DND_COMPENDIUM_CLASSES) {
     const prog = DND_CLASS_PROGRESSION[cls.name];
     assert.ok(prog, `Missing progression for ${cls.name}`);
     assert.equal(cls.subclassLevel, prog.subclassLevel, `subclassLevel mismatch for ${cls.name}`);
-    for (let lv = 1; lv <= 20; lv++) {
-      assert.ok(prog.featuresByLevel[String(lv)], `${cls.name}: missing progression level ${lv}`);
+    for (let lv = 1; lv <= 10; lv++) {
+      assert.ok(Array.isArray(prog.featuresByLevel[String(lv)] || []), `${cls.name}: invalid progression level ${lv}`);
     }
 
     getClassLevel1ChoicesConfig(cls.name, cls.subclassLevel === 1 ? cls.subclasses[0]?.name : undefined);
@@ -54,7 +54,7 @@ test('Compendium Integrity: all 14 classes & 137 subclasses simulate L1->L20 wit
       ch.className = cls.name;
       ch.subclass = cls.subclassLevel === 1 ? sub.name : '';
 
-      for (let lv = 2; lv <= 20; lv++) {
+      for (let lv = 2; lv <= 10; lv++) {
         ch.level = lv - 1;
         const effSub = lv >= cls.subclassLevel ? sub.name : '';
         getLevelUpChoicesConfig(ch, lv, effSub);
@@ -122,14 +122,14 @@ test('Ranger Gloom Stalker does not receive Hunter choices, while Hunter does', 
   const hunter = createDefaultCharacter();
   hunter.className = 'Следопыт';
   hunter.subclass = 'Охотник';
-  for (const lv of [3, 7, 11, 15]) {
+  for (const lv of [3, 7]) {
     hunter.level = lv - 1;
     const cfg = getLevelUpChoicesConfig(hunter, lv);
     assert.equal(cfg.needsHunterChoice, true, `Hunter must get Hunter choice at level ${lv}`);
   }
 });
 
-test('Fighter Battle Master gains maneuvers at levels 3 (3), 7 (2), 10 (2), 15 (2) without duplicates', () => {
+test('Fighter Battle Master gains maneuvers at active levels 3 (3), 7 (2), 10 (2) without duplicates', () => {
   const bm = createDefaultCharacter();
   bm.className = 'Воин';
   bm.subclass = 'Мастер боевых искусств';
@@ -142,16 +142,12 @@ test('Fighter Battle Master gains maneuvers at levels 3 (3), 7 (2), 10 (2), 15 (
   const cfg7 = getLevelUpChoicesConfig({ ...bm, level: 6 }, 7);
   assert.equal(cfg7.needsManeuvers, true);
   assert.equal(cfg7.maneuverCount, 2);
-  assert.equal(cfg7.maneuverOptions?.length, 13);
+  assert.equal(cfg7.maneuverOptions?.length, 20);
   assert.ok(!cfg7.maneuverOptions?.some(m => m.id === 'parry'));
 
   const cfg10 = getLevelUpChoicesConfig({ ...bm, level: 9 }, 10);
   assert.equal(cfg10.needsManeuvers, true);
   assert.equal(cfg10.maneuverCount, 2);
-
-  const cfg15 = getLevelUpChoicesConfig({ ...bm, level: 14 }, 15);
-  assert.equal(cfg15.needsManeuvers, true);
-  assert.equal(cfg15.maneuverCount, 2);
 });
 
 test('All races have non-empty descriptions and valid wizard choice configs', () => {

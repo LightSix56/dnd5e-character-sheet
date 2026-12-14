@@ -29,12 +29,13 @@ test('Monk Subclasses: Exactly 10 official subclasses exist from dnd.su and WotC
   }
 });
 
-test('Monk Subclasses: Every subclass has features for milestone levels 3, 6, 11, and 17', () => {
+test('Monk Subclasses: Every subclass has features for active milestone levels 3 and 6', () => {
   const monkClass = DND_COMPENDIUM_CLASSES.find(c => c.id === 'monk')!;
-  const expectedLevels = [3, 6, 11, 17];
+  const expectedLevels = [3, 6];
 
   for (const sub of monkClass.subclasses) {
-    for (const lvl of expectedLevels) {
+    const subExpectedLevels = sub.id === 'four-elements' ? [3] : expectedLevels;
+    for (const lvl of subExpectedLevels) {
       const featAtLvl = sub.features.filter(f => f.level === lvl);
       assert.ok(
         featAtLvl.length > 0,

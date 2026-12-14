@@ -45,12 +45,16 @@ import {
   DRACONIC_ANCESTRY_OPTIONS,
   DIVINE_AFFINITY_OPTIONS,
   BLADESINGING_WEAPONS,
-  ELDRITCH_INVOCATIONS,
   BATTLE_MASTER_MANEUVERS,
+  ARTIFICER_INFUSIONS,
+  FIGHTER_RUNES,
+  FIGHTER_ARCANE_SHOTS,
+  MONK_ELEMENTAL_DISCIPLINES,
   getKnownSpellNames,
   filterAvailableSpells,
   normalizeSpellName,
 } from './level-up-choices';
+import { MAX_LEVEL } from '@/lib/xp-thresholds';
 import { BARBARIAN_EXPLOITS } from '@/data/compendium/barbarian-exploits';
 import { DND_COMPENDIUM_SPELLS } from '@/data/compendium/spells';
 import {
@@ -101,17 +105,22 @@ export const LevelUpModal = React.memo(function LevelUpModal({
 }: LevelUpModalProps) {
   useEscapeKey(onCancel);
   const newLevel = char.level + 1;
+  const isAboveMaxLevel = newLevel > MAX_LEVEL;
   const dieSize = char.hitDice ? getHitDieSize(char.hitDice) : 8;
   const diceNotation = char.hitDice ? getHitDiceNotation(char.hitDice) : 'd';
   const conMod = getModifier(char, 'ТЕЛ');
+  const currentConScore = getTotalScore(char, 'ТЕЛ');
+  const normClass = useMemo(
+    () => normalizeClassName(char.className || ''),
+    [char.className]
+  );
 
-  // Tough feat bonus (+2 HP per level)
+  // Tough feat bonus (+2 HP per level, +2*char.level retroactive if taken now)
   const hasTough = (char.traitsList || []).some(
     t =>
       t.name.toLowerCase().includes('живучий') ||
       t.name.toLowerCase().includes('tough')
   );
-  const toughBonus = hasTough ? 2 : 0;
 
   // Racial HP bonus (Hill Dwarf: +1 HP per level)
   const racialHPBonus = getRacialHPBonusPerLevel(char.race, char.subrace);
@@ -206,11 +215,6 @@ export const LevelUpModal = React.memo(function LevelUpModal({
     return getAutoGrantedSpellsForLevel(char, newLevel, effectiveSubclass);
   }, [char, newLevel, effectiveSubclass]);
 
-  // Interactive choices config
-  const choicesConfig = useMemo(() => {
-    return getLevelUpChoicesConfig(char, newLevel, effectiveSubclass);
-  }, [char, newLevel, effectiveSubclass]);
-
   // States
   const [hpMode, setHpMode] = useState<'average' | 'roll'>('average');
   const [hpRoll, setHpRoll] = useState(dieSize);
@@ -231,16 +235,17 @@ export const LevelUpModal = React.memo(function LevelUpModal({
   });
 
   useEffect(() => {
-    if (subclassFeatures.length > 0) {
-      setSelectedFeatures(prev => {
-        const next = { ...prev };
-        for (const sf of subclassFeatures) {
-          if (next[sf.name] === undefined) next[sf.name] = true;
-        }
-        return next;
-      });
-    }
-  }, [subclassFeatures]);
+    setSelectedFeatures(prev => {
+      const next: Record<string, boolean> = {};
+      for (const f of classFeatures) {
+        next[f.name] = prev[f.name] !== undefined ? prev[f.name] : true;
+      }
+      for (const sf of subclassFeatures) {
+        next[sf.name] = true;
+      }
+      return next;
+    });
+  }, [classFeatures, subclassFeatures]);
 
   // Selected racial features
   const [selectedRacialFeatures, setSelectedRacialFeatures] = useState<
@@ -251,7 +256,109 @@ export const LevelUpModal = React.memo(function LevelUpModal({
     return init;
   });
 
-  // Interactive choices states
+  const activeAutoSpells: AutoGrantedSpell[] = useMemo(() => {
+    return autoSpells.filter(as => {
+      if (!as.isRacial) return true;
+      const matchingRf = racialFeatures.find(
+        rf => rf.spell && normalizeSpellName(rf.spell.name) === normalizeSpellName(as.name)
+      );
+      return matchingRf ? Boolean(selectedRacialFeatures[matchingRf.name]) : true;
+    });
+  }, [autoSpells, racialFeatures, selectedRacialFeatures]);
+
+  // Interactive choices states (declared before choicesConfig so runtime Warlock choices flow in)
+  const [selectedPactBoon, setSelectedPactBoon] = useState<string>('blade');
+  const [selectedTomeCantrips, setSelectedTomeCantrips] = useState<string[]>([]);
+
+  const charWithEffectiveSubclass = useMemo(() => {
+    return { ...char, subclass: effectiveSubclass };
+  }, [char, effectiveSubclass]);
+
+  const maxSlotLevelAtNewLevel = useMemo(() => {
+    return getMaxAvailableSpellSlotLevel(charWithEffectiveSubclass, newLevel);
+  }, [charWithEffectiveSubclass, newLevel]);
+
+  const isSpellcasterClass = useMemo(() => {
+    const casters = [
+      'Волшебник',
+      'Чародей',
+      'Бард',
+      'Колдун',
+      'Жрец',
+      'Друид',
+      'Паладин',
+      'Следопыт',
+      'Изобретатель',
+    ];
+    return casters.includes(normClass) || isThirdCaster;
+  }, [normClass, isThirdCaster]);
+
+  const hasSpellSlots = Boolean(
+    newSpellSlots && Object.keys(newSpellSlots).length > 0
+  );
+  const isCasterAtNewLevel =
+    isSpellcasterClass || hasSpellSlots || maxSlotLevelAtNewLevel > 0;
+
+  const newCantripsGained = useMemo(() => {
+    return getNewCantripsGainedForLevel(normClass, effectiveSubclass, newLevel);
+  }, [normClass, effectiveSubclass, newLevel]);
+
+  const newSpellsLearned = useMemo(() => {
+    return getNewSpellsLearnedForLevel(normClass, effectiveSubclass, newLevel);
+  }, [normClass, effectiveSubclass, newLevel]);
+
+  const autoCantripsCount = useMemo(() => {
+    return activeAutoSpells.filter(s => s.level === 0 && !s.isRacial).length;
+  }, [activeAutoSpells]);
+
+  const selectableCantripsGained = useMemo(() => {
+    return Math.max(0, newCantripsGained - autoCantripsCount);
+  }, [newCantripsGained, autoCantripsCount]);
+
+  const defaultSpellLevel = Math.min(
+    unlockedCircle || 1,
+    Math.max(1, maxSlotLevelAtNewLevel)
+  );
+
+  const [newCantrips, setNewCantrips] = useState<string[]>(() => {
+    return selectableCantripsGained > 0 ? Array(selectableCantripsGained).fill('') : [];
+  });
+  const [customCantrips, setCustomCantrips] = useState<Record<number, boolean>>({});
+
+  const [newSpells, setNewSpells] = useState<
+    { level: number; name: string; prepared: boolean; isCustom?: boolean }[]
+  >(() => {
+    if (newSpellsLearned > 0 && maxSlotLevelAtNewLevel > 0) {
+      return Array.from({ length: newSpellsLearned }, () => ({
+        level: defaultSpellLevel,
+        name: '',
+        prepared: true,
+        isCustom: false,
+      }));
+    }
+    return [];
+  });
+
+  const runtimeExtraCantrips = useMemo(
+    () => [
+      ...newCantrips.filter(c => c.trim()),
+      ...(normClass === 'Колдун' && newLevel === 3 && selectedPactBoon === 'tome'
+        ? selectedTomeCantrips
+        : []),
+    ],
+    [normClass, newLevel, selectedPactBoon, newCantrips, selectedTomeCantrips]
+  );
+
+  // Interactive choices config
+  const choicesConfig = useMemo(() => {
+    return getLevelUpChoicesConfig(char, newLevel, effectiveSubclass, {
+      pactBoonOverride:
+        normClass === 'Колдун' && newLevel === 3 ? selectedPactBoon : undefined,
+      extraCantrips: runtimeExtraCantrips,
+    });
+  }, [char, newLevel, effectiveSubclass, normClass, selectedPactBoon, runtimeExtraCantrips]);
+
+  // Remaining interactive choices states
   const [selectedFightingStyle, setSelectedFightingStyle] = useState<string>(
     () => choicesConfig.fightingStyleOptions?.[0]?.id || ''
   );
@@ -269,11 +376,25 @@ export const LevelUpModal = React.memo(function LevelUpModal({
   const [exploitDegreeFilter, setExploitDegreeFilter] = useState<number | 'all'>('all');
   const [exploitSearchQuery, setExploitSearchQuery] = useState<string>('');
 
-  // Warlock specific choices states
-  const [selectedPactBoon, setSelectedPactBoon] = useState<string>(
-    () => choicesConfig.pactBoonOptions?.[0]?.id || 'blade'
+  // Artificer Infusions, Rune Knight Runes, Arcane Archer Shots, Monk Elemental Disciplines
+  const [selectedInfusions, setSelectedInfusions] = useState<string[]>([]);
+  const [swappedOutInfusion, setSwappedOutInfusion] = useState<string>('');
+  const [swappedInInfusion, setSwappedInInfusion] = useState<string>('');
+  const [selectedRunes, setSelectedRunes] = useState<string[]>([]);
+  const [swappedOutRune, setSwappedOutRune] = useState<string>('');
+  const [swappedInRune, setSwappedInRune] = useState<string>('');
+  const [selectedArcaneShots, setSelectedArcaneShots] = useState<string[]>([]);
+  const [selectedArcaneArcherSkill, setSelectedArcaneArcherSkill] = useState<string>(
+    () => choicesConfig.arcaneArcherSkillOptions?.[0] || 'Магия'
   );
-  const [selectedTomeCantrips, setSelectedTomeCantrips] = useState<string[]>([]);
+  const [selectedArcaneArcherCantrip, setSelectedArcaneArcherCantrip] = useState<string>(
+    () => choicesConfig.arcaneArcherCantripOptions?.[0] || 'Фокусы'
+  );
+  const [selectedElementalDisciplines, setSelectedElementalDisciplines] = useState<string[]>([]);
+  const [swappedOutDiscipline, setSwappedOutDiscipline] = useState<string>('');
+  const [swappedInDiscipline, setSwappedInDiscipline] = useState<string>('');
+
+  // Warlock specific choices states
   const [swappedOutInvocation, setSwappedOutInvocation] = useState<string>('');
   const [swappedInInvocation, setSwappedInInvocation] = useState<string>('');
   const [selectedArcanumSpell, setSelectedArcanumSpell] = useState<string>(
@@ -420,6 +541,47 @@ export const LevelUpModal = React.memo(function LevelUpModal({
     )
   );
 
+  const featApp = useMemo(() => {
+    if (!isASI || asiChoice !== 'feat' || !selectedFeat || !selectedFeatChoicesConfig) {
+      return null;
+    }
+    return buildFeatApplicationResult(selectedFeat, selectedFeatChoicesConfig, featSelections);
+  }, [isASI, asiChoice, selectedFeat, selectedFeatChoicesConfig, featSelections]);
+
+  const selectedFeatPrereq = useMemo(() => {
+    if (!selectedFeat) return { satisfied: true };
+    return checkFeatPrerequisites(selectedFeat, {
+      stats: {
+        'СИЛ': getTotalScore(char, 'СИЛ'),
+        'ЛОВ': getTotalScore(char, 'ЛОВ'),
+        'ТЕЛ': getTotalScore(char, 'ТЕЛ'),
+        'ИНТ': getTotalScore(char, 'ИНТ'),
+        'МДР': getTotalScore(char, 'МДР'),
+        'ХАР': getTotalScore(char, 'ХАР'),
+      },
+      level: newLevel,
+      race: char.race,
+      subrace: char.subrace,
+      className: char.className,
+      armorProficiencies: [char.otherProficienciesLanguages || ''],
+      existingFeatNames: (char.traitsList || []).map(t => t.name),
+      background: char.background,
+      canCastSpells: isCasterAtNewLevel,
+    });
+  }, [char, selectedFeat, newLevel, isCasterAtNewLevel]);
+
+  const isHalfFeatOverCap = useMemo(() => {
+    if (!isASI || asiChoice !== 'feat' || !featApp?.abilityBonus) return false;
+    return getTotalScore(char, featApp.abilityBonus) >= 20;
+  }, [isASI, asiChoice, featApp, char]);
+
+  const canChooseLowerHalfFeatAbility = useMemo(() => {
+    if (!isHalfFeatOverCap) return false;
+    return Boolean(
+      selectedFeatChoicesConfig?.abilityBonus?.options?.some(ab => getTotalScore(char, ab) < 20)
+    );
+  }, [isHalfFeatOverCap, selectedFeatChoicesConfig, char]);
+
   // ASI Cap calculation (max 20 per 5e rules)
   const score1 = getTotalScore(char, asiAbility1);
   const score2 = getTotalScore(char, asiAbility2);
@@ -434,24 +596,61 @@ export const LevelUpModal = React.memo(function LevelUpModal({
   const [notes, setNotes] = useState('');
 
   const draconicHPBonus = useMemo(() => {
-    const isSorcerer = normalizeClassName(char.className || '') === 'Чародей';
+    const isSorcerer = normClass === 'Чародей';
     const sub = effectiveSubclass.toLowerCase();
     return isSorcerer && (sub.includes('дракон') || sub.includes('draconic')) ? 1 : 0;
-  }, [char.className, effectiveSubclass]);
+  }, [normClass, effectiveSubclass]);
+
+  const isPickingToughNow = useMemo(() => {
+    if (!isASI || asiChoice !== 'feat' || !selectedFeat) return false;
+    return (
+      selectedFeat.id === 'tough' ||
+      selectedFeat.name.toLowerCase().includes('живучий') ||
+      selectedFeat.nameEn.toLowerCase() === 'tough'
+    );
+  }, [isASI, asiChoice, selectedFeat]);
+
+  const conDelta = useMemo(() => {
+    if (!isASI) return 0;
+    if (asiChoice === 'stats' && !isASIOverCap) {
+      let inc = 0;
+      if (asiAbility1 === 'ТЕЛ') inc += 1;
+      if (asiAbility2 === 'ТЕЛ') inc += 1;
+      return Math.max(0, Math.min(20 - currentConScore, inc));
+    }
+    if (asiChoice === 'feat' && featApp?.abilityBonus === 'ТЕЛ' && currentConScore < 20) {
+      return 1;
+    }
+    return 0;
+  }, [isASI, asiChoice, isASIOverCap, asiAbility1, asiAbility2, featApp, currentConScore]);
+
+  const newConMod = Math.floor((currentConScore + conDelta - 10) / 2);
+  const conModDelta = Math.max(0, newConMod - conMod);
+  const retroConHP = conModDelta * (char.level || 1);
+  const retroToughHP = !hasTough && isPickingToughNow ? 2 * (char.level || 1) : 0;
+  const toughBonus = hasTough || isPickingToughNow ? 2 : 0;
 
   const avgHP =
-    (char.hitDice ? getHitDieAverage(char.hitDice) : 5) +
-    conMod +
-    toughBonus +
-    racialHPBonus +
-    draconicHPBonus;
+    Math.max(
+      1,
+      (char.hitDice ? getHitDieAverage(char.hitDice) : 5) +
+        newConMod +
+        toughBonus +
+        racialHPBonus +
+        draconicHPBonus
+    ) +
+    retroConHP +
+    retroToughHP;
 
-  const finalHP = Math.max(
-    1,
+  const finalHP =
     hpMode === 'average'
       ? avgHP
-      : hpRoll + conMod + toughBonus + racialHPBonus + draconicHPBonus
-  );
+      : Math.max(
+          1,
+          hpRoll + newConMod + toughBonus + racialHPBonus + draconicHPBonus
+        ) +
+        retroConHP +
+        retroToughHP;
 
   const toggleFeature = (name: string) => {
     setSelectedFeatures(prev => ({ ...prev, [name]: !prev[name] }));
@@ -460,48 +659,6 @@ export const LevelUpModal = React.memo(function LevelUpModal({
   const toggleRacialFeature = (name: string) => {
     setSelectedRacialFeatures(prev => ({ ...prev, [name]: !prev[name] }));
   };
-
-  const charWithEffectiveSubclass = useMemo(() => {
-    return { ...char, subclass: effectiveSubclass };
-  }, [char, effectiveSubclass]);
-
-  const maxSlotLevelAtNewLevel = useMemo(() => {
-    return getMaxAvailableSpellSlotLevel(charWithEffectiveSubclass, newLevel);
-  }, [charWithEffectiveSubclass, newLevel]);
-
-  // Determine if character is a spellcaster
-  const normClass = useMemo(
-    () => normalizeClassName(char.className || ''),
-    [char.className]
-  );
-  const isSpellcasterClass = useMemo(() => {
-    const casters = [
-      'Волшебник',
-      'Чародей',
-      'Бард',
-      'Колдун',
-      'Жрец',
-      'Друид',
-      'Паладин',
-      'Следопыт',
-      'Изобретатель',
-    ];
-    return casters.includes(normClass) || isThirdCaster;
-  }, [normClass, isThirdCaster]);
-
-  const hasSpellSlots = Boolean(
-    newSpellSlots && Object.keys(newSpellSlots).length > 0
-  );
-  const isCasterAtNewLevel =
-    isSpellcasterClass || hasSpellSlots || maxSlotLevelAtNewLevel > 0;
-
-  const newCantripsGained = useMemo(() => {
-    return getNewCantripsGainedForLevel(normClass, effectiveSubclass, newLevel);
-  }, [normClass, effectiveSubclass, newLevel]);
-
-  const newSpellsLearned = useMemo(() => {
-    return getNewSpellsLearnedForLevel(normClass, effectiveSubclass, newLevel);
-  }, [normClass, effectiveSubclass, newLevel]);
 
   const availableClassSpells = useMemo(() => {
     if (!isCasterAtNewLevel) return [];
@@ -523,47 +680,73 @@ export const LevelUpModal = React.memo(function LevelUpModal({
     [availableClassSpells]
   );
 
-  const defaultSpellLevel = Math.min(
-    unlockedCircle || 1,
-    Math.max(1, maxSlotLevelAtNewLevel)
-  );
-
   // Set of normalized spell names already known by the character or auto-granted at this level
   const baseKnownSpells = useMemo(() => {
     const additional = [
-      ...autoSpells.map(s => s.name),
-      ...racialFeatures.filter(rf => rf.spell).map(rf => rf.spell!.name),
+      ...activeAutoSpells.map(s => s.name),
+      ...racialFeatures
+        .filter(rf => selectedRacialFeatures[rf.name] && rf.spell)
+        .map(rf => rf.spell!.name),
     ];
     return getKnownSpellNames(char, additional);
-  }, [char, autoSpells, racialFeatures]);
+  }, [char, activeAutoSpells, racialFeatures, selectedRacialFeatures]);
 
-  const autoCantripsCount = useMemo(() => {
-    return autoSpells.filter(s => s.level === 0).length;
-  }, [autoSpells]);
+  // Reset subclass-dependent selections when user switches subclass choice
+  const prevSubclassRef = useRef<string>(effectiveSubclass);
+  useEffect(() => {
+    if (prevSubclassRef.current === effectiveSubclass) return;
+    prevSubclassRef.current = effectiveSubclass;
+    setSelectedFightingStyle(choicesConfig.fightingStyleOptions?.[0]?.id || '');
+    setSelectedHunterChoice(choicesConfig.hunterOptions?.[0]?.id || '');
+    setSelectedTotemChoice(choicesConfig.totemOptions?.[0]?.id || '');
+    setSelectedTotemTigerSkills([]);
+    setSelectedGiantCantrip(choicesConfig.giantCantripOptions?.[0] || 'Искусство друидов');
+    setSelectedManeuvers([]);
+    setSelectedDraconicAncestry(choicesConfig.draconicAncestryOptions?.[0]?.id || 'red');
+    setSelectedDivineAffinity(choicesConfig.divineAffinityOptions?.[0]?.id || 'good');
+    setSelectedBladesingingWeapon(choicesConfig.bladesingingWeaponOptions?.[0] || 'Рапира');
+    setSelectedGenieKind(choicesConfig.genieKindOptions?.[0]?.id || 'dao');
+    setSelectedRunes([]);
+    setSwappedOutRune('');
+    setSwappedInRune('');
+    setSelectedArcaneShots([]);
+    setSelectedArcaneArcherSkill(choicesConfig.arcaneArcherSkillOptions?.[0] || 'Магия');
+    setSelectedArcaneArcherCantrip(choicesConfig.arcaneArcherCantripOptions?.[0] || 'Фокусы');
+    setSelectedElementalDisciplines([]);
+    setSwappedOutDiscipline('');
+    setSwappedInDiscipline('');
+    setSelectedInvocations([]);
+    setSwappedInInvocation('');
+  }, [effectiveSubclass, choicesConfig]);
 
-  const selectableCantripsGained = useMemo(() => {
-    return Math.max(0, newCantripsGained - autoCantripsCount);
-  }, [newCantripsGained, autoCantripsCount]);
-
-  // Clean spellcasting learning state (pre-populated with count gained at this level per dnd.su)
-  const [newCantrips, setNewCantrips] = useState<string[]>(() => {
-    return selectableCantripsGained > 0 ? Array(selectableCantripsGained).fill('') : [];
-  });
-  const [customCantrips, setCustomCantrips] = useState<Record<number, boolean>>({});
-
-  const [newSpells, setNewSpells] = useState<
-    { level: number; name: string; prepared: boolean; isCustom?: boolean }[]
-  >(() => {
-    if (newSpellsLearned > 0 && maxSlotLevelAtNewLevel > 0) {
-      return Array.from({ length: newSpellsLearned }, () => ({
-        level: defaultSpellLevel,
-        name: '',
-        prepared: true,
-        isCustom: false,
-      }));
+  // Keep selected Warlock invocations valid if Pact Boon, cantrips, or options change
+  useEffect(() => {
+    const validIds = new Set((choicesConfig.invocationsOptions || []).map(o => o.id));
+    setSelectedInvocations(prev => {
+      const next = prev.filter(id => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+    if (swappedInInvocation && !validIds.has(swappedInInvocation)) {
+      setSwappedInInvocation('');
     }
-    return [];
-  });
+  }, [choicesConfig.invocationsOptions, swappedInInvocation]);
+
+  useEffect(() => {
+    if (choicesConfig.arcaneArcherSkillOptions?.length) {
+      setSelectedArcaneArcherSkill(prev =>
+        choicesConfig.arcaneArcherSkillOptions!.includes(prev)
+          ? prev
+          : choicesConfig.arcaneArcherSkillOptions![0]
+      );
+    }
+    if (choicesConfig.arcaneArcherCantripOptions?.length) {
+      setSelectedArcaneArcherCantrip(prev =>
+        choicesConfig.arcaneArcherCantripOptions!.includes(prev)
+          ? prev
+          : choicesConfig.arcaneArcherCantripOptions![0]
+      );
+    }
+  }, [choicesConfig.arcaneArcherSkillOptions, choicesConfig.arcaneArcherCantripOptions]);
 
   // Synchronize cantrip slots when subclass or selectable cantrips change
   useEffect(() => {
@@ -602,8 +785,12 @@ export const LevelUpModal = React.memo(function LevelUpModal({
   const removeCantripRow = (i: number) => {
     setNewCantrips(prev => prev.filter((_, j) => j !== i));
     setCustomCantrips(prev => {
-      const next = { ...prev };
-      delete next[i];
+      const next: Record<number, boolean> = {};
+      for (const [kStr, val] of Object.entries(prev)) {
+        const k = Number(kStr);
+        if (k < i) next[k] = val;
+        else if (k > i) next[k - 1] = val;
+      }
       return next;
     });
   };
@@ -644,11 +831,27 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       const otherSelected = newCantrips
         .filter((c, idx) => idx !== index && c.trim())
         .map(normalizeSpellName);
-      const otherTome = selectedTomeCantrips.map(normalizeSpellName);
-      const excludeSet = new Set([...baseKnownSpells, ...otherSelected, ...otherTome]);
+      const otherTome =
+        choicesConfig.needsPactBoon && selectedPactBoon === 'tome'
+          ? selectedTomeCantrips.map(normalizeSpellName)
+          : [];
+      const otherArcher =
+        choicesConfig.needsArcaneArcherSkill && selectedArcaneArcherCantrip
+          ? [normalizeSpellName(selectedArcaneArcherCantrip)]
+          : [];
+      const excludeSet = new Set([...baseKnownSpells, ...otherSelected, ...otherTome, ...otherArcher]);
       return filterAvailableSpells(availableCantrips, excludeSet, currentName);
     },
-    [baseKnownSpells, newCantrips, selectedTomeCantrips, availableCantrips]
+    [
+      baseKnownSpells,
+      newCantrips,
+      choicesConfig.needsPactBoon,
+      selectedPactBoon,
+      selectedTomeCantrips,
+      choicesConfig.needsArcaneArcherSkill,
+      selectedArcaneArcherCantrip,
+      availableCantrips,
+    ]
   );
 
   const getSelectableSpellsForIndex = useCallback(
@@ -684,9 +887,28 @@ export const LevelUpModal = React.memo(function LevelUpModal({
     choicesConfig.barbarianExploitCount || 0,
     choicesConfig.barbarianExploitOptions?.length || 0
   );
+  const requiredInfusionsCount = Math.min(
+    choicesConfig.infusionCount || 0,
+    choicesConfig.infusionOptions?.length || 0
+  );
+  const requiredRunesCount = Math.min(
+    choicesConfig.runeCount || 0,
+    choicesConfig.runeOptions?.length || 0
+  );
+  const requiredArcaneShotsCount = Math.min(
+    choicesConfig.arcaneShotCount || 0,
+    choicesConfig.arcaneShotOptions?.length || 0
+  );
+  const requiredDisciplinesCount = Math.min(
+    choicesConfig.elementalDisciplineCount || 0,
+    choicesConfig.elementalDisciplineOptions?.length || 0
+  );
 
   const validationErrors: string[] = useMemo(() => {
     const errs: string[] = [];
+    if (isAboveMaxLevel) {
+      errs.push(`Максимальный уровень персонажа в текущем этапе развития — ${MAX_LEVEL}.`);
+    }
     if (isASIOverCap) {
       errs.push(
         'Значение характеристики не может превышать 20 при стандартном ASI.'
@@ -725,6 +947,50 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       errs.push(
         `Выберите ${requiredInvocationsCount} воззвания (выбрано: ${selectedInvocations.length}).`
       );
+    }
+    if (
+      choicesConfig.needsInfusions &&
+      selectedInfusions.length < requiredInfusionsCount
+    ) {
+      errs.push(
+        `Выберите ${requiredInfusionsCount} инфузии (выбрано: ${selectedInfusions.length}).`
+      );
+    }
+    if (choicesConfig.canSwapInfusion && swappedOutInfusion && !swappedInInfusion) {
+      errs.push(`Выберите новую инфузию взамен «${swappedOutInfusion}».`);
+    }
+    if (
+      choicesConfig.needsRunes &&
+      selectedRunes.length < requiredRunesCount
+    ) {
+      errs.push(
+        `Выберите ${requiredRunesCount} руны (выбрано: ${selectedRunes.length}).`
+      );
+    }
+    if (choicesConfig.canSwapRune && swappedOutRune && !swappedInRune) {
+      errs.push(`Выберите новую руну взамен «${swappedOutRune}».`);
+    }
+    if (
+      choicesConfig.needsArcaneShots &&
+      selectedArcaneShots.length < requiredArcaneShotsCount
+    ) {
+      errs.push(
+        `Выберите ${requiredArcaneShotsCount} магических выстрела (выбрано: ${selectedArcaneShots.length}).`
+      );
+    }
+    if (choicesConfig.needsArcaneArcherSkill && (!selectedArcaneArcherSkill || !selectedArcaneArcherCantrip)) {
+      errs.push('Выберите навык и заговор Мистического лучника.');
+    }
+    if (
+      choicesConfig.needsElementalDisciplines &&
+      selectedElementalDisciplines.length < requiredDisciplinesCount
+    ) {
+      errs.push(
+        `Выберите ${requiredDisciplinesCount} стихийную практику (выбрано: ${selectedElementalDisciplines.length}).`
+      );
+    }
+    if (choicesConfig.canSwapElementalDiscipline && swappedOutDiscipline && !swappedInDiscipline) {
+      errs.push(`Выберите новую стихийную практику взамен «${swappedOutDiscipline}».`);
     }
     if (choicesConfig.needsHunterChoice && !selectedHunterChoice) {
       errs.push(
@@ -805,12 +1071,26 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       }
     }
 
+    const tomeCantripSet = new Set(
+      (choicesConfig.needsPactBoon && selectedPactBoon === 'tome' ? selectedTomeCantrips : [])
+        .filter(Boolean)
+        .map(normalizeSpellName)
+    );
+    const archerCantripNorm =
+      choicesConfig.needsArcaneArcherSkill && selectedArcaneArcherCantrip
+        ? normalizeSpellName(selectedArcaneArcherCantrip)
+        : '';
+
     for (let i = 0; i < newCantrips.length; i++) {
       const c = newCantrips[i];
       if (c.trim()) {
         const norm = normalizeSpellName(c);
         if (baseKnownSpells.has(norm)) {
           errs.push(`Заговор «${c}» уже известен персонажу.`);
+        } else if (tomeCantripSet.has(norm)) {
+          errs.push(`Заговор «${c}» уже выбран для Книги Теней.`);
+        } else if (archerCantripNorm && norm === archerCantripNorm) {
+          errs.push(`Заговор «${c}» уже выбран для Мистического лучника.`);
         }
         for (let j = i + 1; j < newCantrips.length; j++) {
           if (normalizeSpellName(newCantrips[j]) === norm) {
@@ -821,9 +1101,11 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       }
     }
 
-    for (const tc of selectedTomeCantrips) {
-      if (baseKnownSpells.has(normalizeSpellName(tc))) {
-        errs.push(`Заговор «${tc}» для Книги Теней уже известен персонажу.`);
+    if (choicesConfig.needsPactBoon && selectedPactBoon === 'tome') {
+      for (const tc of selectedTomeCantrips) {
+        if (baseKnownSpells.has(normalizeSpellName(tc))) {
+          errs.push(`Заговор «${tc}» для Книги Теней уже известен персонажу.`);
+        }
       }
     }
 
@@ -831,6 +1113,16 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       if (!selectedFeat) {
         errs.push('Необходимо выбрать черту.');
       } else {
+        if (!selectedFeatPrereq.satisfied) {
+          errs.push(
+            `Черта «${selectedFeat.name}»: ${selectedFeatPrereq.unmetReason || 'требования не выполнены'}.`
+          );
+        }
+        if (canChooseLowerHalfFeatAbility && featApp?.abilityBonus) {
+          errs.push(
+            `Характеристика ${ABILITY_FULL[featApp.abilityBonus]} уже достигла 20 — выберите другую характеристику для бонуса черты.`
+          );
+        }
         const featValidation = validateFeatChoices(
           selectedFeat,
           selectedFeatChoicesConfig,
@@ -848,10 +1140,14 @@ export const LevelUpModal = React.memo(function LevelUpModal({
 
     return errs;
   }, [
+    isAboveMaxLevel,
     isASIOverCap,
     isASI,
     asiChoice,
     selectedFeat,
+    selectedFeatPrereq,
+    canChooseLowerHalfFeatAbility,
+    featApp,
     selectedFeatChoicesConfig,
     featSelections,
     existingProficientSkills,
@@ -867,6 +1163,22 @@ export const LevelUpModal = React.memo(function LevelUpModal({
     requiredMetamagicCount,
     selectedInvocations,
     requiredInvocationsCount,
+    selectedInfusions,
+    requiredInfusionsCount,
+    swappedOutInfusion,
+    swappedInInfusion,
+    selectedRunes,
+    requiredRunesCount,
+    swappedOutRune,
+    swappedInRune,
+    selectedArcaneShots,
+    requiredArcaneShotsCount,
+    selectedArcaneArcherSkill,
+    selectedArcaneArcherCantrip,
+    selectedElementalDisciplines,
+    requiredDisciplinesCount,
+    swappedOutDiscipline,
+    swappedInDiscipline,
     selectedHunterChoice,
     selectedTotemChoice,
     selectedTotemTigerSkills,
@@ -892,6 +1204,7 @@ export const LevelUpModal = React.memo(function LevelUpModal({
   // Serialization
   const buildEntry = (): LevelUpEntry => {
     const addedTraits: TraitItem[] = [];
+    const swappedOutTraits: TraitItem[] = [];
 
     // Class features
     for (const f of classFeatures) {
@@ -1046,9 +1359,9 @@ export const LevelUpModal = React.memo(function LevelUpModal({
     // Invocations traits
     if (choicesConfig.needsInvocations && selectedInvocations.length > 0) {
       for (const invId of selectedInvocations) {
-        const inv = WARLOCK_INVOCATIONS.find(opt => opt.id === invId) || ELDRITCH_INVOCATIONS.find(opt => opt.id === invId);
+        const inv = WARLOCK_INVOCATIONS.find(opt => opt.id === invId);
         if (inv) {
-          const prereq = 'prerequisiteDescription' in inv && inv.prerequisiteDescription ? ` [${inv.prerequisiteDescription}]` : '';
+          const prereq = inv.prerequisiteDescription ? ` [${inv.prerequisiteDescription}]` : '';
           addedTraits.push({
             id: `invocation-${inv.id}`,
             name: `Таинственное воззвание: ${inv.name}`,
@@ -1177,15 +1490,162 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       }
     }
 
-    // Feat trait & choices
+    // Artificer Infusions traits & optional swap
+    if (choicesConfig.needsInfusions && selectedInfusions.length > 0) {
+      for (const infId of selectedInfusions) {
+        const inf = ARTIFICER_INFUSIONS.find(opt => opt.id === infId);
+        if (inf) {
+          addedTraits.push({
+            id:
+              inf.id === 'kopiya-magicheskogo-predmeta'
+                ? `infusion-${inf.id}-${newLevel}`
+                : `infusion-${inf.id}`,
+            name: `Инфузия: ${inf.name}`,
+            source: `Изобретатель (${newLevel} ур.)`,
+            summary: inf.description,
+            description: `${inf.name}: ${inf.description}`,
+          });
+        }
+      }
+    }
+    if (choicesConfig.canSwapInfusion && swappedOutInfusion && swappedInInfusion) {
+      const oldTrait = (char.traitsList || []).find(
+        t =>
+          t.name.replace(/^Инфузия:\s*/i, '').trim().toLowerCase() ===
+          swappedOutInfusion.trim().toLowerCase()
+      );
+      if (oldTrait) swappedOutTraits.push(oldTrait);
+      const inf = ARTIFICER_INFUSIONS.find(opt => opt.id === swappedInInfusion);
+      if (inf) {
+        addedTraits.push({
+          id:
+            inf.id === 'kopiya-magicheskogo-predmeta'
+              ? `infusion-${inf.id}-${newLevel}-swap`
+              : `infusion-${inf.id}`,
+          name: `Инфузия: ${inf.name}`,
+          source: `Изобретатель (${newLevel} ур., замена: ${swappedOutInfusion})`,
+          summary: inf.description,
+          description: `${inf.name}: ${inf.description} (заменено вместо «${swappedOutInfusion}»)`,
+        });
+      }
+    }
+
+    // Fighter Rune Knight Runes traits & optional swap
+    if (choicesConfig.needsRunes && selectedRunes.length > 0) {
+      for (const runeId of selectedRunes) {
+        const rune = FIGHTER_RUNES.find(opt => opt.id === runeId);
+        if (rune) {
+          addedTraits.push({
+            id: `rune-${rune.id}`,
+            name: `Руна: ${rune.name}`,
+            source: `Воин: Рунный рыцарь (${newLevel} ур.)`,
+            summary: rune.description,
+            description: `${rune.name}: ${rune.description}`,
+          });
+        }
+      }
+    }
+    if (choicesConfig.canSwapRune && swappedOutRune && swappedInRune) {
+      const oldTrait = (char.traitsList || []).find(
+        t =>
+          t.name.replace(/^Руна:\s*/i, '').trim().toLowerCase() ===
+          swappedOutRune.trim().toLowerCase()
+      );
+      if (oldTrait) swappedOutTraits.push(oldTrait);
+      const rune = FIGHTER_RUNES.find(opt => opt.id === swappedInRune);
+      if (rune) {
+        addedTraits.push({
+          id: `rune-${rune.id}`,
+          name: `Руна: ${rune.name}`,
+          source: `Воин: Рунный рыцарь (${newLevel} ур., замена: ${swappedOutRune})`,
+          summary: rune.description,
+          description: `${rune.name}: ${rune.description} (заменено вместо «${swappedOutRune}»)`,
+        });
+      }
+    }
+
+    // Fighter Arcane Archer Shots traits
+    if (choicesConfig.needsArcaneShots && selectedArcaneShots.length > 0) {
+      for (const shotId of selectedArcaneShots) {
+        const shot = FIGHTER_ARCANE_SHOTS.find(opt => opt.id === shotId);
+        if (shot) {
+          addedTraits.push({
+            id: `arcane-shot-${shot.id}`,
+            name: `Магический выстрел: ${shot.name}`,
+            source: `Воин: Мистический лучник (${newLevel} ур.)`,
+            summary: shot.description,
+            description: `${shot.name}: ${shot.description}`,
+          });
+        }
+      }
+    }
+
+    // Monk Way of the Four Elements Disciplines traits (auto Elemental Attunement at L3 + picks + L6 swap)
+    if (
+      normClass === 'Монах' &&
+      newLevel === 3 &&
+      (effectiveSubclass.toLowerCase().includes('четырёх стихий') ||
+        effectiveSubclass.toLowerCase().includes('четырех стихий') ||
+        effectiveSubclass.toLowerCase().includes('four elements'))
+    ) {
+      const attunement = MONK_ELEMENTAL_DISCIPLINES.find(d => d.id === 'rodstvo-so-stihiey');
+      if (
+        attunement &&
+        !(char.traitsList || []).some(
+          t =>
+            t.id === 'discipline-rodstvo-so-stihiey' ||
+            t.name.toLowerCase().includes('родство со стихией')
+        )
+      ) {
+        addedTraits.push({
+          id: 'discipline-rodstvo-so-stihiey',
+          name: `Стихийная практика: ${attunement.name}`,
+          source: `Монах: Путь четырёх стихий (${newLevel} ур.)`,
+          summary: attunement.description,
+          description: `${attunement.name}: ${attunement.description}`,
+        });
+      }
+    }
+    if (choicesConfig.needsElementalDisciplines && selectedElementalDisciplines.length > 0) {
+      for (const dId of selectedElementalDisciplines) {
+        const d = MONK_ELEMENTAL_DISCIPLINES.find(opt => opt.id === dId);
+        if (d) {
+          addedTraits.push({
+            id: `discipline-${d.id}`,
+            name: `Стихийная практика: ${d.name}`,
+            source: `Монах: Путь четырёх стихий (${newLevel} ур.)`,
+            summary: d.description,
+            description: `${d.name}: ${d.description}`,
+          });
+        }
+      }
+    }
+    if (choicesConfig.canSwapElementalDiscipline && swappedOutDiscipline && swappedInDiscipline) {
+      const oldTrait = (char.traitsList || []).find(
+        t =>
+          t.name.replace(/^Стихийная практика:\s*/i, '').trim().toLowerCase() ===
+          swappedOutDiscipline.trim().toLowerCase()
+      );
+      if (oldTrait) swappedOutTraits.push(oldTrait);
+      const d = MONK_ELEMENTAL_DISCIPLINES.find(opt => opt.id === swappedInDiscipline);
+      if (d) {
+        addedTraits.push({
+          id: `discipline-${d.id}`,
+          name: `Стихийная практика: ${d.name}`,
+          source: `Монах: Путь четырёх стихий (${newLevel} ур., замена: ${swappedOutDiscipline})`,
+          summary: d.description,
+          description: `${d.name}: ${d.description} (заменено вместо «${swappedOutDiscipline}»)`,
+        });
+      }
+    }
+
+    // Feat trait & choices (cap half-feat stat bonus at 20)
     let featName: string | undefined = undefined;
     let featBonusStat: AbilityName | undefined = undefined;
-    const featApp =
-      isASI && asiChoice === 'feat' && selectedFeat
-        ? buildFeatApplicationResult(selectedFeat, selectedFeatChoicesConfig, featSelections)
-        : null;
     if (isASI && asiChoice === 'feat' && selectedFeat && featApp) {
-      featBonusStat = featApp.abilityBonus;
+      if (featApp.abilityBonus && getTotalScore(char, featApp.abilityBonus) < 20) {
+        featBonusStat = featApp.abilityBonus;
+      }
       featName = `${selectedFeat.name}${featApp.traitTitleSuffix}`;
       addedTraits.push({
         id: `feat-${newLevel}-${Math.random().toString(36).slice(2, 8)}`,
@@ -1197,75 +1657,50 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       addedTraits.push(...featApp.extraTraits);
     }
 
-    // Spells: Auto-granted + Racial + User learned (deduplicated by name)
-    const combinedSpells: { level: number; name: string; prepared: boolean }[] =
-      [];
+    // Spells & Cantrips: Auto-granted + Racial + User learned (deduplicated; level 0 ALWAYS routes to cantrips)
+    const combinedSpells: { level: number; name: string; prepared: boolean }[] = [];
+    const extraGrantedCantrips: string[] = [];
     const seenSpellNames = new Set<string>();
-
-    for (const as of autoSpells) {
-      const key = as.name.trim().toLowerCase();
-      if (!seenSpellNames.has(key)) {
-        seenSpellNames.add(key);
-        combinedSpells.push({
-          name: as.name.trim(),
-          level: as.level,
-          prepared: as.prepared,
-        });
+    const pushLeveledOrCantrip = (name: string, level: number, prepared: boolean) => {
+      const clean = name.trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (seenSpellNames.has(key)) return;
+      seenSpellNames.add(key);
+      if (level === 0) {
+        extraGrantedCantrips.push(clean);
+      } else {
+        combinedSpells.push({ name: clean, level, prepared });
       }
+    };
+
+    for (const as of activeAutoSpells) {
+      if (as.isRacial) continue;
+      pushLeveledOrCantrip(as.name, as.level, as.prepared);
     }
 
     if (choicesConfig.needsDivineAffinity && selectedDivineAffinity) {
-      const opt = (choicesConfig.divineAffinityOptions || DIVINE_AFFINITY_OPTIONS).find(o => o.id === selectedDivineAffinity);
+      const opt = (choicesConfig.divineAffinityOptions || DIVINE_AFFINITY_OPTIONS).find(
+        o => o.id === selectedDivineAffinity
+      );
       if (opt && opt.spell) {
-        const key = opt.spell.trim().toLowerCase();
-        if (!seenSpellNames.has(key)) {
-          seenSpellNames.add(key);
-          combinedSpells.push({
-            name: opt.spell.trim(),
-            level: 1,
-            prepared: true,
-          });
-        }
+        pushLeveledOrCantrip(opt.spell, 1, true);
       }
     }
 
     for (const rf of racialFeatures) {
       if (selectedRacialFeatures[rf.name] && rf.spell) {
-        const key = rf.spell.name.trim().toLowerCase();
-        if (!seenSpellNames.has(key)) {
-          seenSpellNames.add(key);
-          combinedSpells.push({
-            name: rf.spell.name.trim(),
-            level: rf.spell.level,
-            prepared: true,
-          });
-        }
+        pushLeveledOrCantrip(rf.spell.name, rf.spell.level, true);
       }
     }
 
     for (const ls of newSpells) {
-      const key = ls.name.trim().toLowerCase();
-      if (key && !seenSpellNames.has(key)) {
-        seenSpellNames.add(key);
-        combinedSpells.push({
-          name: ls.name.trim(),
-          level: ls.level,
-          prepared: ls.prepared,
-        });
-      }
+      pushLeveledOrCantrip(ls.name, ls.level, ls.prepared);
     }
 
     if (featApp) {
       for (const fsp of featApp.spells) {
-        const key = fsp.name.trim().toLowerCase();
-        if (key && !seenSpellNames.has(key)) {
-          seenSpellNames.add(key);
-          combinedSpells.push({
-            name: fsp.name.trim(),
-            level: fsp.level,
-            prepared: fsp.prepared,
-          });
-        }
+        pushLeveledOrCantrip(fsp.name, fsp.level, fsp.prepared);
       }
     }
 
@@ -1278,10 +1713,10 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       );
       if (fs) extraNotes.push(`[Боевой стиль]: ${fs.name}`);
     }
-    if (selectedExpertise.length > 0) {
+    if (choicesConfig.needsExpertise && selectedExpertise.length > 0) {
       extraNotes.push(`[Компетентность]: ${selectedExpertise.join(', ')}`);
     }
-    if (selectedMetamagic.length > 0) {
+    if (choicesConfig.needsMetamagic && selectedMetamagic.length > 0) {
       const names = selectedMetamagic
         .map(id => METAMAGIC_OPTIONS.find(m => m.id === id)?.name || id)
         .join(', ');
@@ -1295,9 +1730,9 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       const opt = (choicesConfig.divineAffinityOptions || DIVINE_AFFINITY_OPTIONS).find(o => o.id === selectedDivineAffinity);
       if (opt) extraNotes.push(`[Божественное проявление]: ${opt.name} (${opt.spell})`);
     }
-    if (selectedInvocations.length > 0) {
+    if (choicesConfig.needsInvocations && selectedInvocations.length > 0) {
       const names = selectedInvocations
-        .map(id => ELDRITCH_INVOCATIONS.find(i => i.id === id)?.name || id)
+        .map(id => WARLOCK_INVOCATIONS.find(i => i.id === id)?.name || id)
         .join(', ');
       extraNotes.push(`[Воззвания]: ${names}`);
     }
@@ -1321,17 +1756,53 @@ export const LevelUpModal = React.memo(function LevelUpModal({
         );
       }
     }
-    if (selectedManeuvers.length > 0) {
+    if (choicesConfig.needsManeuvers && selectedManeuvers.length > 0) {
       const names = selectedManeuvers
         .map(id => BATTLE_MASTER_MANEUVERS.find(m => m.id === id)?.name || id)
         .join(', ');
       extraNotes.push(`[Маневры]: ${names}`);
     }
-    if (selectedExploits.length > 0) {
+    if (choicesConfig.needsBarbarianExploits && selectedExploits.length > 0) {
       const expNames = selectedExploits
         .map(id => BARBARIAN_EXPLOITS.find(e => e.id === id)?.name || id)
         .join(', ');
       extraNotes.push(`[Боевые приёмы]: ${expNames}`);
+    }
+    if (choicesConfig.needsInfusions && selectedInfusions.length > 0) {
+      const infNames = selectedInfusions
+        .map(id => ARTIFICER_INFUSIONS.find(i => i.id === id)?.name || id)
+        .join(', ');
+      extraNotes.push(`[Инфузии изобретателя]: ${infNames}`);
+    }
+    if (choicesConfig.canSwapInfusion && swappedOutInfusion && swappedInInfusion) {
+      const inf = ARTIFICER_INFUSIONS.find(i => i.id === swappedInInfusion);
+      extraNotes.push(`[Замена инфузии]: «${swappedOutInfusion}» ➔ «${inf?.name || swappedInInfusion}»`);
+    }
+    if (choicesConfig.needsRunes && selectedRunes.length > 0) {
+      const runeNames = selectedRunes
+        .map(id => FIGHTER_RUNES.find(r => r.id === id)?.name || id)
+        .join(', ');
+      extraNotes.push(`[Руны]: ${runeNames}`);
+    }
+    if (choicesConfig.canSwapRune && swappedOutRune && swappedInRune) {
+      const rune = FIGHTER_RUNES.find(r => r.id === swappedInRune);
+      extraNotes.push(`[Замена руны]: «${swappedOutRune}» ➔ «${rune?.name || swappedInRune}»`);
+    }
+    if (choicesConfig.needsArcaneShots && selectedArcaneShots.length > 0) {
+      const shotNames = selectedArcaneShots
+        .map(id => FIGHTER_ARCANE_SHOTS.find(s => s.id === id)?.name || id)
+        .join(', ');
+      extraNotes.push(`[Магические выстрелы]: ${shotNames}`);
+    }
+    if (choicesConfig.needsElementalDisciplines && selectedElementalDisciplines.length > 0) {
+      const discNames = selectedElementalDisciplines
+        .map(id => MONK_ELEMENTAL_DISCIPLINES.find(d => d.id === id)?.name || id)
+        .join(', ');
+      extraNotes.push(`[Стихийные практики]: ${discNames}`);
+    }
+    if (choicesConfig.canSwapElementalDiscipline && swappedOutDiscipline && swappedInDiscipline) {
+      const disc = MONK_ELEMENTAL_DISCIPLINES.find(d => d.id === swappedInDiscipline);
+      extraNotes.push(`[Замена стихийной практики]: «${swappedOutDiscipline}» ➔ «${disc?.name || swappedInDiscipline}»`);
     }
     if (choicesConfig.needsPactBoon && selectedPactBoon) {
       const pb = (choicesConfig.pactBoonOptions || WARLOCK_PACT_BOONS_LIST).find(b => b.id === selectedPactBoon);
@@ -1514,11 +1985,40 @@ export const LevelUpModal = React.memo(function LevelUpModal({
     const featSkillProfs = (featApp?.skillProfs || []).filter(s => !char.skillProficiencies?.[s]);
     const featExpertise = (featApp?.skillExpertise || []).filter(s => !char.skillExpertise?.[s]);
 
+    // Fighter Rune Knight Level 3: Bonus Proficiencies (Smith's tools & Giant)
+    const isRuneKnightLvl3 =
+      normClass === 'Воин' &&
+      newLevel === 3 &&
+      (effectiveSubclass.toLowerCase().includes('рунн') ||
+        effectiveSubclass.toLowerCase().includes('rune'));
+    const runeKnightProfText = isRuneKnightLvl3
+      ? 'Инструменты: Инструменты кузнеца; Язык: Великаний'
+      : '';
+    if (isRuneKnightLvl3) {
+      extraNotes.push('[Рунный рыцарь]: Владение инструментами кузнеца и Великаньим языком');
+    }
+
+    // Fighter Arcane Archer Level 3: Skill & Cantrip
+    const arcaneArcherSkillProfs: string[] = [];
+    const arcaneArcherCantrips: string[] = [];
+    if (choicesConfig.needsArcaneArcherSkill) {
+      if (selectedArcaneArcherSkill && !char.skillProficiencies?.[selectedArcaneArcherSkill]) {
+        arcaneArcherSkillProfs.push(selectedArcaneArcherSkill);
+      }
+      if (selectedArcaneArcherCantrip) {
+        arcaneArcherCantrips.push(selectedArcaneArcherCantrip);
+      }
+      extraNotes.push(
+        `[Предание Мистического лучника]: Навык «${selectedArcaneArcherSkill}», заговор «${selectedArcaneArcherCantrip}»`
+      );
+    }
+
     const combinedProfText = [
       drakewardenProfText,
       giantProfText,
       rogueToolsProfText,
       bladesingerProfText,
+      runeKnightProfText,
       ...featProfLines,
     ]
       .filter(Boolean)
@@ -1530,12 +2030,24 @@ export const LevelUpModal = React.memo(function LevelUpModal({
         : extraNotes.join('\n');
     }
 
-    const allNewCantrips = Array.from(new Set([
-      ...newCantrips.filter(c => c.trim()),
+    const cantripSeen = new Set<string>();
+    const allNewCantrips: string[] = [];
+    for (const c of [
+      ...newCantrips.filter(x => x.trim()),
       ...(choicesConfig.needsPactBoon && selectedPactBoon === 'tome' ? selectedTomeCantrips : []),
       ...giantCantrips,
+      ...arcaneArcherCantrips,
+      ...extraGrantedCantrips,
       ...(featApp?.cantrips || []),
-    ]));
+    ]) {
+      const clean = c.trim();
+      if (!clean) continue;
+      const norm = clean.toLowerCase();
+      if (!cantripSeen.has(norm)) {
+        cantripSeen.add(norm);
+        allNewCantrips.push(clean);
+      }
+    }
 
     return {
       level: newLevel,
@@ -1553,6 +2065,7 @@ export const LevelUpModal = React.memo(function LevelUpModal({
           ? selectedFightingStyle
           : featApp?.fightingStyleId || undefined,
       addedTraits,
+      swappedOutTraits: swappedOutTraits.length > 0 ? swappedOutTraits : undefined,
       spellSlotsGained: newSpellSlots || undefined,
       notes: fullNotes,
       newCantrips: allNewCantrips,
@@ -1565,9 +2078,14 @@ export const LevelUpModal = React.memo(function LevelUpModal({
         ...primalKnowledgeSkillProfs,
         ...warlockInvocationSkillProfs,
         ...bladesingerSkillProfs,
+        ...arcaneArcherSkillProfs,
         ...featSkillProfs,
       ])),
-      newSkillExpertise: Array.from(new Set([...selectedExpertise, ...scoutSkillExpertise, ...featExpertise])),
+      newSkillExpertise: Array.from(new Set([
+        ...(choicesConfig.needsExpertise ? selectedExpertise : []),
+        ...scoutSkillExpertise,
+        ...featExpertise,
+      ])),
       newAttacks: [],
       newProficienciesText: combinedProfText,
       newEquipmentText: '',
@@ -1737,17 +2255,25 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                   />
                 </div>
                 <span style={{ color: '#8B6914' }}>
-                  + мод. ТЕЛ ({formatModifier(conMod)}){' '}
-                  {hasTough ? '+ Живучий (+2)' : ''}{' '}
-                  {racialHPBonus > 0 ? '+ Дворф (+1)' : ''} ={' '}
-                  <strong>{hpRoll + conMod + toughBonus + racialHPBonus}</strong>
+                  + мод. ТЕЛ ({formatModifier(newConMod)}){' '}
+                  {toughBonus > 0 ? `+ Живучий (+${toughBonus})` : ''}{' '}
+                  {racialHPBonus > 0 ? `+ Дворф (+${racialHPBonus})` : ''}{' '}
+                  {draconicHPBonus > 0 ? `+ Дракон (+${draconicHPBonus})` : ''}{' '}
+                  {retroConHP > 0 ? `+ ретро ТЕЛ (+${retroConHP})` : ''}{' '}
+                  {retroToughHP > 0 ? `+ ретро Живучий (+${retroToughHP})` : ''} ={' '}
+                  <strong>{finalHP}</strong>
                 </span>
               </div>
             )}
             <div className="text-[11px]" style={{ color: '#6B3A2A' }}>
               Новый максимум здоровья:{' '}
               <strong>{(char.hpMax || 0) + finalHP} HP</strong>{' '}
-              {hasTough ? '(включая +2 от «Живучий») ' : ''}
+              {retroToughHP > 0
+                ? `(включая +${toughBonus + retroToughHP} от «Живучий» за все ${newLevel} ур.) `
+                : toughBonus > 0
+                  ? '(включая +2 от «Живучий») '
+                  : ''}
+              {retroConHP > 0 ? `(включая +${retroConHP} ретроактивно за рост мод. ТЕЛ) ` : ''}
               {racialHPBonus > 0
                 ? '(включая +1 от «Дворфская стойкость»)'
                 : ''}
@@ -2813,7 +3339,7 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                       className="parchment-select w-full text-xs py-1.5 px-2"
                     >
                       <option value="">-- Выберите новое воззвание --</option>
-                      {(choicesConfig.invocationsOptions || WARLOCK_INVOCATIONS)
+                      {(choicesConfig.invocationsOptions || [])
                         .filter(opt => !selectedInvocations.includes(opt.id) && opt.name !== swappedOutInvocation)
                         .map(opt => (
                           <option key={opt.id} value={opt.id}>
@@ -3438,6 +3964,363 @@ export const LevelUpModal = React.memo(function LevelUpModal({
             </div>
           )}
 
+          {/* 6.g2. Artificer Infusions (dnd-shared CLASS_OPTIONS) */}
+          {choicesConfig.needsInfusions && (
+            <div className="parchment-modal-section space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold flex items-center gap-1.5" style={{ color: '#3C2415' }}>
+                  <SparklesDndIcon size={16} />
+                  <span>Инфузии изобретателя ({newLevel} ур.):</span>
+                </h3>
+                <span
+                  className="text-[11px] font-mono px-2 py-0.5 rounded font-bold"
+                  style={{ background: '#E8D3A2', border: '1px solid #C9A84C', color: '#5C341F' }}
+                >
+                  Выбрано {selectedInfusions.length} из {requiredInfusionsCount}
+                </span>
+              </div>
+              <div className="max-h-72 overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 gap-2 custom-scrollbar">
+                {(choicesConfig.infusionOptions || []).map(opt => {
+                  const isSel = selectedInfusions.includes(opt.id);
+                  const canSelect = isSel || selectedInfusions.length < requiredInfusionsCount;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={!canSelect}
+                      onClick={() =>
+                        setSelectedInfusions(prev =>
+                          isSel ? prev.filter(id => id !== opt.id) : [...prev, opt.id]
+                        )
+                      }
+                      className="text-left p-2.5 rounded-lg transition-all flex flex-col justify-between gap-1 disabled:opacity-40 cursor-pointer"
+                      style={{
+                        background: isSel ? 'rgba(232, 211, 162, 0.7)' : 'rgba(232, 211, 162, 0.25)',
+                        border: isSel ? '2px solid #C9A84C' : '1px solid rgba(201, 168, 76, 0.4)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between w-full gap-1">
+                        <span className="font-bold text-xs" style={{ color: '#3D2012' }}>{opt.name}</span>
+                        {isSel ? (
+                          <GoldSealCheckIcon size={16} />
+                        ) : (
+                          <span className="text-[10px] opacity-75 font-mono">Треб. {opt.levelReq} ур.</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] leading-relaxed line-clamp-3" style={{ color: '#5C341F' }}>
+                        {opt.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {choicesConfig.canSwapInfusion && choicesConfig.existingInfusions && choicesConfig.existingInfusions.length > 0 && (
+            <div
+              className="parchment-modal-section space-y-2 p-3 rounded-lg"
+              style={{ background: 'rgba(232, 211, 162, 0.25)', border: '1px solid rgba(201, 168, 76, 0.4)' }}
+            >
+              <h4 className="text-xs font-bold text-[#3D2012]">🔄 Замена одной инфузии (опционально):</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  value={swappedOutInfusion}
+                  onChange={e => {
+                    setSwappedOutInfusion(e.target.value);
+                    if (!e.target.value) setSwappedInInfusion('');
+                  }}
+                  className="parchment-select w-full text-xs py-1.5 px-2"
+                >
+                  <option value="">-- Не заменять --</option>
+                  {choicesConfig.existingInfusions.map(name => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
+                </select>
+                {swappedOutInfusion && (
+                  <select
+                    value={swappedInInfusion}
+                    onChange={e => setSwappedInInfusion(e.target.value)}
+                    className="parchment-select w-full text-xs py-1.5 px-2"
+                  >
+                    <option value="">-- Выберите новую инфузию --</option>
+                    {(choicesConfig.infusionOptions || [])
+                      .filter(opt => !selectedInfusions.includes(opt.id) && opt.name !== swappedOutInfusion)
+                      .map(opt => (
+                        <option key={opt.id} value={opt.id}>{opt.name} ({opt.levelReq} ур.)</option>
+                      ))}
+                  </select>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 6.g3. Fighter Rune Knight Runes */}
+          {choicesConfig.needsRunes && (
+            <div className="parchment-modal-section space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold flex items-center gap-1.5" style={{ color: '#3C2415' }}>
+                  <SparklesDndIcon size={16} />
+                  <span>Руны Рунного рыцаря ({newLevel} ур.):</span>
+                </h3>
+                <span
+                  className="text-[11px] font-mono px-2 py-0.5 rounded font-bold"
+                  style={{ background: '#E8D3A2', border: '1px solid #C9A84C', color: '#5C341F' }}
+                >
+                  Выбрано {selectedRunes.length} из {requiredRunesCount}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {(choicesConfig.runeOptions || []).map(opt => {
+                  const isSel = selectedRunes.includes(opt.id);
+                  const canSelect = isSel || selectedRunes.length < requiredRunesCount;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={!canSelect}
+                      onClick={() =>
+                        setSelectedRunes(prev =>
+                          isSel ? prev.filter(id => id !== opt.id) : [...prev, opt.id]
+                        )
+                      }
+                      className="text-left p-2.5 rounded-lg transition-all flex flex-col justify-between gap-1 disabled:opacity-40 cursor-pointer"
+                      style={{
+                        background: isSel ? 'rgba(232, 211, 162, 0.7)' : 'rgba(232, 211, 162, 0.25)',
+                        border: isSel ? '2px solid #C9A84C' : '1px solid rgba(201, 168, 76, 0.4)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <span className="font-bold text-xs" style={{ color: '#3D2012' }}>{opt.name}</span>
+                        {isSel && <GoldSealCheckIcon size={16} />}
+                      </div>
+                      <p className="text-[11px] leading-relaxed line-clamp-3" style={{ color: '#5C341F' }}>
+                        {opt.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {choicesConfig.canSwapRune && choicesConfig.existingRunes && choicesConfig.existingRunes.length > 0 && (
+            <div
+              className="parchment-modal-section space-y-2 p-3 rounded-lg"
+              style={{ background: 'rgba(232, 211, 162, 0.25)', border: '1px solid rgba(201, 168, 76, 0.4)' }}
+            >
+              <h4 className="text-xs font-bold text-[#3D2012]">🔄 Замена одной руны (опционально):</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  value={swappedOutRune}
+                  onChange={e => {
+                    setSwappedOutRune(e.target.value);
+                    if (!e.target.value) setSwappedInRune('');
+                  }}
+                  className="parchment-select w-full text-xs py-1.5 px-2"
+                >
+                  <option value="">-- Не заменять --</option>
+                  {choicesConfig.existingRunes.map(name => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
+                </select>
+                {swappedOutRune && (
+                  <select
+                    value={swappedInRune}
+                    onChange={e => setSwappedInRune(e.target.value)}
+                    className="parchment-select w-full text-xs py-1.5 px-2"
+                  >
+                    <option value="">-- Выберите новую руну --</option>
+                    {(choicesConfig.runeOptions || [])
+                      .filter(opt => !selectedRunes.includes(opt.id) && opt.name !== swappedOutRune)
+                      .map(opt => (
+                        <option key={opt.id} value={opt.id}>{opt.name}</option>
+                      ))}
+                  </select>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 6.g4. Fighter Arcane Archer Shots + Lore (L3) */}
+          {choicesConfig.needsArcaneShots && (
+            <div className="parchment-modal-section space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold flex items-center gap-1.5" style={{ color: '#3C2415' }}>
+                  <CrossedSwordsIcon size={16} />
+                  <span>Магические выстрелы Мистического лучника ({newLevel} ур.):</span>
+                </h3>
+                <span
+                  className="text-[11px] font-mono px-2 py-0.5 rounded font-bold"
+                  style={{ background: '#E8D3A2', border: '1px solid #C9A84C', color: '#5C341F' }}
+                >
+                  Выбрано {selectedArcaneShots.length} из {requiredArcaneShotsCount}
+                </span>
+              </div>
+              {choicesConfig.needsArcaneArcherSkill && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2.5 rounded-lg" style={{ background: 'rgba(232, 211, 162, 0.3)', border: '1px solid rgba(201, 168, 76, 0.4)' }}>
+                  <div>
+                    <label className="text-[10px] font-bold text-[#3D2012] block mb-1">Навык (Предание лучника):</label>
+                    <select
+                      value={selectedArcaneArcherSkill}
+                      onChange={e => setSelectedArcaneArcherSkill(e.target.value)}
+                      className="parchment-select w-full text-xs py-1.5 px-2"
+                    >
+                      {(choicesConfig.arcaneArcherSkillOptions || ['Магия', 'Природа']).map(s => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-[#3D2012] block mb-1">Заговор (Предание лучника):</label>
+                    <select
+                      value={selectedArcaneArcherCantrip}
+                      onChange={e => setSelectedArcaneArcherCantrip(e.target.value)}
+                      className="parchment-select w-full text-xs py-1.5 px-2"
+                    >
+                      {(choicesConfig.arcaneArcherCantripOptions || ['Фокусы', 'Искусство друидов']).map(c => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {(choicesConfig.arcaneShotOptions || []).map(opt => {
+                  const isSel = selectedArcaneShots.includes(opt.id);
+                  const canSelect = isSel || selectedArcaneShots.length < requiredArcaneShotsCount;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={!canSelect}
+                      onClick={() =>
+                        setSelectedArcaneShots(prev =>
+                          isSel ? prev.filter(id => id !== opt.id) : [...prev, opt.id]
+                        )
+                      }
+                      className="text-left p-2.5 rounded-lg transition-all flex flex-col justify-between gap-1 disabled:opacity-40 cursor-pointer"
+                      style={{
+                        background: isSel ? 'rgba(232, 211, 162, 0.7)' : 'rgba(232, 211, 162, 0.25)',
+                        border: isSel ? '2px solid #C9A84C' : '1px solid rgba(201, 168, 76, 0.4)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <span className="font-bold text-xs" style={{ color: '#3D2012' }}>{opt.name}</span>
+                        {isSel && <GoldSealCheckIcon size={16} />}
+                      </div>
+                      <p className="text-[11px] leading-relaxed line-clamp-3" style={{ color: '#5C341F' }}>
+                        {opt.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 6.g5. Monk Way of the Four Elements Disciplines */}
+          {choicesConfig.needsElementalDisciplines && (
+            <div className="parchment-modal-section space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold flex items-center gap-1.5" style={{ color: '#3C2415' }}>
+                  <SparklesDndIcon size={16} />
+                  <span>Стихийные практики (Путь четырёх стихий, {newLevel} ур.):</span>
+                </h3>
+                <span
+                  className="text-[11px] font-mono px-2 py-0.5 rounded font-bold"
+                  style={{ background: '#E8D3A2', border: '1px solid #C9A84C', color: '#5C341F' }}
+                >
+                  Выбрано {selectedElementalDisciplines.length} из {requiredDisciplinesCount}
+                </span>
+              </div>
+              {newLevel === 3 && (
+                <p className="text-[11px] text-[#5C341F]">
+                  Практика «Родство со стихией» добавляется автоматически. Выберите дополнительную практику:
+                </p>
+              )}
+              <div className="max-h-72 overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 gap-2 custom-scrollbar">
+                {(choicesConfig.elementalDisciplineOptions || []).map(opt => {
+                  const isSel = selectedElementalDisciplines.includes(opt.id);
+                  const canSelect = isSel || selectedElementalDisciplines.length < requiredDisciplinesCount;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={!canSelect}
+                      onClick={() =>
+                        setSelectedElementalDisciplines(prev =>
+                          isSel ? prev.filter(id => id !== opt.id) : [...prev, opt.id]
+                        )
+                      }
+                      className="text-left p-2.5 rounded-lg transition-all flex flex-col justify-between gap-1 disabled:opacity-40 cursor-pointer"
+                      style={{
+                        background: isSel ? 'rgba(232, 211, 162, 0.7)' : 'rgba(232, 211, 162, 0.25)',
+                        border: isSel ? '2px solid #C9A84C' : '1px solid rgba(201, 168, 76, 0.4)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <span className="font-bold text-xs" style={{ color: '#3D2012' }}>{opt.name}</span>
+                        {isSel ? (
+                          <GoldSealCheckIcon size={16} />
+                        ) : (
+                          <span className="text-[10px] opacity-75 font-mono">{opt.levelReq} ур.</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] leading-relaxed line-clamp-3" style={{ color: '#5C341F' }}>
+                        {opt.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {choicesConfig.canSwapElementalDiscipline &&
+            choicesConfig.existingElementalDisciplines &&
+            choicesConfig.existingElementalDisciplines.length > 0 && (
+              <div
+                className="parchment-modal-section space-y-2 p-3 rounded-lg"
+                style={{ background: 'rgba(232, 211, 162, 0.25)', border: '1px solid rgba(201, 168, 76, 0.4)' }}
+              >
+                <h4 className="text-xs font-bold text-[#3D2012]">🔄 Замена одной стихийной практики (опционально):</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <select
+                    value={swappedOutDiscipline}
+                    onChange={e => {
+                      setSwappedOutDiscipline(e.target.value);
+                      if (!e.target.value) setSwappedInDiscipline('');
+                    }}
+                    className="parchment-select w-full text-xs py-1.5 px-2"
+                  >
+                    <option value="">-- Не заменять --</option>
+                    {choicesConfig.existingElementalDisciplines.map(name => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
+                  </select>
+                  {swappedOutDiscipline && (
+                    <select
+                      value={swappedInDiscipline}
+                      onChange={e => setSwappedInDiscipline(e.target.value)}
+                      className="parchment-select w-full text-xs py-1.5 px-2"
+                    >
+                      <option value="">-- Выберите новую практику --</option>
+                      {(choicesConfig.elementalDisciplineOptions || [])
+                        .filter(
+                          opt =>
+                            !selectedElementalDisciplines.includes(opt.id) &&
+                            opt.name !== swappedOutDiscipline
+                        )
+                        .map(opt => (
+                          <option key={opt.id} value={opt.id}>{opt.name} ({opt.levelReq} ур.)</option>
+                        ))}
+                    </select>
+                  )}
+                </div>
+              </div>
+            )}
+
           {/* 6.h. Saving Throw Proficiency Choice (e.g. Gloom Stalker Iron Mind) */}
           {choicesConfig.needsSavingThrowProficiency && (
             <div className="parchment-modal-section space-y-2.5">
@@ -3764,7 +4647,7 @@ export const LevelUpModal = React.memo(function LevelUpModal({
           )}
 
           {/* 7. Auto-Granted Spells Block */}
-          {autoSpells.length > 0 && (
+          {activeAutoSpells.length > 0 && (
             <div
               className="p-3.5 rounded-lg border space-y-2"
               style={{
@@ -3791,10 +4674,10 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                     color: '#5C341F',
                   }}
                 >
-                  +{autoSpells.length}{' '}
-                  {autoSpells.length === 1
+                  +{activeAutoSpells.length}{' '}
+                  {activeAutoSpells.length === 1
                     ? 'заклинание'
-                    : autoSpells.length < 5
+                    : activeAutoSpells.length < 5
                       ? 'заклинания'
                       : 'заклинаний'}
                 </span>
@@ -3805,7 +4688,7 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                 и не занимают лимит подготавливаемых заклинаний.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                {autoSpells.map(s => (
+                {activeAutoSpells.map(s => (
                   <div
                     key={s.name}
                     className="p-2.5 rounded text-xs flex flex-col justify-between gap-1.5"
@@ -4043,6 +4926,7 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                           armorProficiencies: [char.otherProficienciesLanguages || ''],
                           existingFeatNames: (char.traitsList || []).map(t => t.name),
                           background: char.background,
+                          canCastSpells: isCasterAtNewLevel,
                         });
                         const isUnmet = !prereqStatus.satisfied;
 
@@ -4125,24 +5009,6 @@ export const LevelUpModal = React.memo(function LevelUpModal({
 
                   {/* Выбранная черта: детальный баннер и выбор параметров */}
                   {selectedFeat && (() => {
-                    const selectedFeatPrereq = checkFeatPrerequisites(selectedFeat, {
-                      stats: {
-                        'СИЛ': getTotalScore(char, 'СИЛ'),
-                        'ЛОВ': getTotalScore(char, 'ЛОВ'),
-                        'ТЕЛ': getTotalScore(char, 'ТЕЛ'),
-                        'ИНТ': getTotalScore(char, 'ИНТ'),
-                        'МДР': getTotalScore(char, 'МДР'),
-                        'ХАР': getTotalScore(char, 'ХАР'),
-                      },
-                      level: newLevel,
-                      race: char.race,
-                      subrace: char.subrace,
-                      className: char.className,
-                      armorProficiencies: [char.otherProficienciesLanguages || ''],
-                      existingFeatNames: (char.traitsList || []).map(t => t.name),
-                      background: char.background,
-                    });
-
                     const currentCharStats: Record<AbilityName, number> = {
                       'СИЛ': getTotalScore(char, 'СИЛ'),
                       'ЛОВ': getTotalScore(char, 'ЛОВ'),
@@ -4302,7 +5168,7 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                         : selectableCantripsGained < 5
                           ? 'новых заговора'
                           : 'новых заговоров'}{' '}
-                      (по таблице класса на {newLevel}-м ур.{autoCantripsCount > 0 ? ` + ${autoCantripsCount} авт.: ${autoSpells.filter(s => s.level === 0).map(s => s.name).join(', ')}` : ''})
+                      (по таблице класса на {newLevel}-м ур.{autoCantripsCount > 0 ? ` + ${autoCantripsCount} авт.: ${activeAutoSpells.filter(s => s.level === 0 && !s.isRacial).map(s => s.name).join(', ')}` : ''})
                     </span>
                     <span
                       className="text-[10px] font-mono px-2 py-0.5 rounded font-bold"
@@ -4681,13 +5547,13 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                 </strong>
               </p>
             )}
-            {selectedExpertise.length > 0 && (
+            {choicesConfig.needsExpertise && selectedExpertise.length > 0 && (
               <p>
                 • Компетентность в навыках:{' '}
                 <strong>{selectedExpertise.join(', ')}</strong>
               </p>
             )}
-            {selectedMetamagic.length > 0 && (
+            {choicesConfig.needsMetamagic && selectedMetamagic.length > 0 && (
               <p>
                 • Метамагия:{' '}
                 <strong>
@@ -4700,15 +5566,55 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                 </strong>
               </p>
             )}
-            {selectedInvocations.length > 0 && (
+            {choicesConfig.needsInvocations && selectedInvocations.length > 0 && (
               <p>
                 • Воззвания:{' '}
                 <strong>
                   {selectedInvocations
                     .map(
                       id =>
-                        ELDRITCH_INVOCATIONS.find(i => i.id === id)?.name || id
+                        WARLOCK_INVOCATIONS.find(i => i.id === id)?.name || id
                     )
+                    .join(', ')}
+                </strong>
+              </p>
+            )}
+            {choicesConfig.needsInfusions && selectedInfusions.length > 0 && (
+              <p>
+                • Инфузии:{' '}
+                <strong>
+                  {selectedInfusions
+                    .map(id => ARTIFICER_INFUSIONS.find(i => i.id === id)?.name || id)
+                    .join(', ')}
+                </strong>
+              </p>
+            )}
+            {choicesConfig.needsRunes && selectedRunes.length > 0 && (
+              <p>
+                • Руны:{' '}
+                <strong>
+                  {selectedRunes
+                    .map(id => FIGHTER_RUNES.find(r => r.id === id)?.name || id)
+                    .join(', ')}
+                </strong>
+              </p>
+            )}
+            {choicesConfig.needsArcaneShots && selectedArcaneShots.length > 0 && (
+              <p>
+                • Магические выстрелы:{' '}
+                <strong>
+                  {selectedArcaneShots
+                    .map(id => FIGHTER_ARCANE_SHOTS.find(s => s.id === id)?.name || id)
+                    .join(', ')}
+                </strong>
+              </p>
+            )}
+            {choicesConfig.needsElementalDisciplines && selectedElementalDisciplines.length > 0 && (
+              <p>
+                • Стихийные практики:{' '}
+                <strong>
+                  {selectedElementalDisciplines
+                    .map(id => MONK_ELEMENTAL_DISCIPLINES.find(d => d.id === id)?.name || id)
                     .join(', ')}
                 </strong>
               </p>
@@ -4757,7 +5663,7 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                 • {choicesConfig.rogueToolsText}
               </p>
             )}
-            {selectedManeuvers.length > 0 && (
+            {choicesConfig.needsManeuvers && selectedManeuvers.length > 0 && (
               <p>
                 • Маневры:{' '}
                 <strong>
@@ -4771,7 +5677,7 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                 </strong>
               </p>
             )}
-            {selectedExploits.length > 0 && (
+            {choicesConfig.needsBarbarianExploits && selectedExploits.length > 0 && (
               <p>
                 • Боевые приёмы:{' '}
                 <strong>
@@ -4804,10 +5710,10 @@ export const LevelUpModal = React.memo(function LevelUpModal({
                 </p>
               );
             })()}
-            {autoSpells.length > 0 && (
+            {activeAutoSpells.length > 0 && (
               <p>
                 • Авто-заклинания:{' '}
-                {autoSpells.map(s => s.name).join(', ')}
+                {activeAutoSpells.map(s => s.name).join(', ')}
               </p>
             )}
             {newSpells.filter(s => s.name.trim()).length > 0 && (

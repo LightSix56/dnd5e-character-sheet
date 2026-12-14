@@ -30,9 +30,9 @@ test('Druid Subclasses: Exactly 7 official subclasses exist from dnd.su and WotC
   }
 });
 
-test('Druid Subclasses: Every subclass has features for milestone levels 2, 6, 10, and 14', () => {
+test('Druid Subclasses: Every subclass has features for active milestone levels 2, 6, and 10', () => {
   const druidClass = DND_COMPENDIUM_CLASSES.find(c => c.id === 'druid')!;
-  const expectedLevels = [2, 6, 10, 14];
+  const expectedLevels = [2, 6, 10];
 
   for (const sub of druidClass.subclasses) {
     for (const lvl of expectedLevels) {

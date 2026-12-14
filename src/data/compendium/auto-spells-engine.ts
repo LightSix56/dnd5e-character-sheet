@@ -1,8 +1,7 @@
 // D&D 5e Auto-Spells Level Progression Engine
 // Automatically grants spells unlocked at specific level-ups:
-// 1. Paladin Level 2 Divine Smite
-// 2. Subclass expanded / domain / oath / circle / archetype spells
-// 3. Innate racial scaling spells (for ALL classes)
+// 1. Subclass expanded / domain / oath / circle / archetype spells
+// 2. Innate racial scaling spells (for ALL classes)
 
 import type { CharacterData } from '@/lib/dnd-types';
 import { findSpellByName, DND_COMPENDIUM_SPELLS } from './spells';
@@ -27,16 +26,6 @@ export function getAutoGrantedSpellsForLevel(
 ): AutoGrantedSpell[] {
   const result: AutoGrantedSpell[] = [];
   const classNameLower = (char.className || '').trim().toLowerCase();
-
-  // 1. Paladin level 2: Divine Smite
-  if ((classNameLower === 'паладин' || classNameLower === 'paladin') && newLevel === 2) {
-    result.push({
-      name: 'Божественная кара',
-      level: 1,
-      prepared: true,
-      source: 'Паладин: Божественная кара',
-    });
-  }
 
   // 1b. Warlock Patron bonus cantrips at level 1
   const effectiveSubclassForWarlock = (subclassOverride || char.subclass || '').toLowerCase();

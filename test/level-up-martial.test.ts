@@ -195,8 +195,8 @@ test('ASI Levels: exact level verification for Fighter (7 ASIs), Rogue (6 ASIs),
   };
 
   for (const [cls, expectedList] of Object.entries(expectedASIs)) {
-    const expectedSet = new Set(expectedList);
-    for (let lvl = 1; lvl <= 20; lvl++) {
+    const expectedSet = new Set(expectedList.filter(l => l <= 10));
+    for (let lvl = 1; lvl <= 10; lvl++) {
       const isASI = isClassASILevel(cls, lvl);
       const isStdASI = isStandardASILevel(lvl, cls);
 
@@ -211,11 +211,10 @@ test('ASI Levels: exact level verification for Fighter (7 ASIs), Rogue (6 ASIs),
   }
 });
 
-test('ASI Consistency: isClassASILevel vs isStandardASILevel signature & cross-compatibility', () => {
-  // Check that both functions agree for all 4 classes across all 20 levels
+test('ASI Consistency: isClassASILevel vs isStandardASILevel signature & cross-compatibility (active L1-10)', () => {
   const martialClasses = ['Воин', 'Fighter', 'Варвар', 'Barbarian', 'Плут', 'Rogue', 'Монах', 'Monk'];
   for (const cls of martialClasses) {
-    for (let lvl = 1; lvl <= 20; lvl++) {
+    for (let lvl = 1; lvl <= 10; lvl++) {
       const v1 = isClassASILevel(cls, lvl);
       const v2 = isStandardASILevel(lvl, cls);
       assert.equal(v1, v2, `Mismatch between isClassASILevel(${cls}, ${lvl})=${v1} and isStandardASILevel(${lvl}, ${cls})=${v2}`);
@@ -241,19 +240,19 @@ test('Subclass Level: all 4 martial classes choose subclass strictly at Level 3'
   }
 });
 
-test('Subclass Feature Milestones: exact level matching SRD 5.1', () => {
+test('Subclass Feature Milestones: exact active L1-10 level matching SRD 5.1', () => {
   const expectedMilestones: Record<string, number[]> = {
-    'Варвар': [3, 6, 10, 14],
-    'Воин': [3, 7, 10, 15, 18],
-    'Плут': [3, 9, 13, 17],
-    'Монах': [3, 6, 11, 17],
+    'Варвар': [3, 6, 10],
+    'Воин': [3, 7, 10],
+    'Плут': [3, 9],
+    'Монах': [3, 6],
   };
 
   for (const [cls, expected] of Object.entries(expectedMilestones)) {
     const prog = DND_CLASS_PROGRESSION[cls];
-    assert.deepEqual(prog.subclassFeatureLevels, expected, `${cls} subclassFeatureLevels must match SRD 5.1`);
+    assert.deepEqual(prog.subclassFeatureLevels, expected, `${cls} subclassFeatureLevels must match SRD 5.1 (L1-10)`);
 
-    for (let lvl = 1; lvl <= 20; lvl++) {
+    for (let lvl = 1; lvl <= 10; lvl++) {
       const isMilestone = isClassSubclassMilestone(cls, lvl);
       assert.equal(isMilestone, expected.includes(lvl), `${cls} level ${lvl} subclass milestone check`);
     }
@@ -274,10 +273,10 @@ test('Proficiency Bonus: standard 5e progression (+2 to +6)', () => {
 // ─────────────────────────────────────────────────────────────
 // 5. CLASS FEATURES PROGRESSION (LEVELS 1-20)
 // ─────────────────────────────────────────────────────────────
-test('Features Progression: all 20 levels must have features in compendium', () => {
+test('Features Progression: all active 1-10 levels must have features in compendium', () => {
   const classes = ['Варвар', 'Воин', 'Плут', 'Монах'];
   for (const cls of classes) {
-    for (let lvl = 1; lvl <= 20; lvl++) {
+    for (let lvl = 1; lvl <= 10; lvl++) {
       const feats = getClassFeaturesForLevel(cls, lvl);
       assert.ok(Array.isArray(feats), `${cls} level ${lvl} features must be an array`);
       assert.ok(feats.length > 0, `${cls} level ${lvl} must have at least one feature, found 0!`);
@@ -289,7 +288,7 @@ test('Features Progression: all 20 levels must have features in compendium', () 
   }
 });
 
-test('Iconic Class Features Verification', () => {
+test('Iconic Class Features Verification (L1-10)', () => {
   // Barbarian
   const b1 = getClassFeaturesForLevel('Варвар', 1).map(f => f.name);
   assert.ok(b1.some(n => n.includes('Ярость')), 'Barbarian level 1 must include Rage');
@@ -298,8 +297,6 @@ test('Iconic Class Features Verification', () => {
   assert.ok(b2.some(n => n.includes('Безрассудная атака')), 'Barbarian level 2 must include Reckless Attack');
   const b5 = getClassFeaturesForLevel('Варвар', 5).map(f => f.name);
   assert.ok(b5.some(n => n.includes('Дополнительная атака')), 'Barbarian level 5 must include Extra Attack');
-  const b20 = getClassFeaturesForLevel('Варвар', 20).map(f => f.name);
-  assert.ok(b20.some(n => n.includes('Великий варвар')), 'Barbarian level 20 must include Primal Champion');
 
   // Fighter
   const f1 = getClassFeaturesForLevel('Воин', 1).map(f => f.name);
@@ -309,14 +306,10 @@ test('Iconic Class Features Verification', () => {
   assert.ok(f2.some(n => n.includes('Всплеск действий')), 'Fighter level 2 must include Action Surge');
   const f5 = getClassFeaturesForLevel('Воин', 5).map(f => f.name);
   assert.ok(f5.some(n => n.includes('Дополнительная атака')), 'Fighter level 5 must include Extra Attack (1)');
-  const f11 = getClassFeaturesForLevel('Воин', 11).map(f => f.name);
-  assert.ok(f11.some(n => n.includes('Дополнительная атака')), 'Fighter level 11 must include Extra Attack (2)');
-  const f20 = getClassFeaturesForLevel('Воин', 20).map(f => f.name);
-  assert.ok(f20.some(n => n.includes('Дополнительная атака')), 'Fighter level 20 must include Extra Attack (3)');
 
   // Rogue
   const r1 = getClassFeaturesForLevel('Плут', 1).map(f => f.name);
-  assert.ok(r1.some(n => n.includes('Скрытная атака')), 'Rogue level 1 must include Sneak Attack');
+  assert.ok(r1.some(n => n.includes('Скрытая атака') || n.includes('Скрытная атака')), 'Rogue level 1 must include Sneak Attack');
   assert.ok(r1.some(n => n.includes('Компетентность')), 'Rogue level 1 must include Expertise');
   assert.ok(r1.some(n => n.includes('Воровской жаргон')), 'Rogue level 1 must include Thieves Cant');
   const r2 = getClassFeaturesForLevel('Плут', 2).map(f => f.name);
@@ -325,20 +318,16 @@ test('Iconic Class Features Verification', () => {
   assert.ok(r5.some(n => n.includes('Невероятное уклонение')), 'Rogue level 5 must include Uncanny Dodge');
   const r7 = getClassFeaturesForLevel('Плут', 7).map(f => f.name);
   assert.ok(r7.some(n => n.includes('Увёртливость')), 'Rogue level 7 must include Evasion');
-  const r11 = getClassFeaturesForLevel('Плут', 11).map(f => f.name);
-  assert.ok(r11.some(n => n.includes('Надёжный талант')), 'Rogue level 11 must include Reliable Talent');
 
   // Monk
   const m1 = getClassFeaturesForLevel('Монах', 1).map(f => f.name);
   assert.ok(m1.some(n => n.includes('Защита без доспехов')), 'Monk level 1 must include Unarmored Defense');
   assert.ok(m1.some(n => n.includes('Боевые искусства')), 'Monk level 1 must include Martial Arts');
   const m2 = getClassFeaturesForLevel('Монах', 2).map(f => f.name);
-  assert.ok(m2.some(n => n.includes('Энергия ци')), 'Monk level 2 must include Ki');
+  assert.ok(m2.some(n => n === 'Ци' || n.includes('Энергия ци')), 'Monk level 2 must include Ki');
   assert.ok(m2.some(n => n.includes('Движение без доспехов')), 'Monk level 2 must include Unarmored Movement');
   const m5 = getClassFeaturesForLevel('Монах', 5).map(f => f.name);
   assert.ok(m5.some(n => n.includes('Ошеломляющий удар')), 'Monk level 5 must include Stunning Strike');
-  const m14 = getClassFeaturesForLevel('Монах', 14).map(f => f.name);
-  assert.ok(m14.some(n => n.includes('Алмазная душа')), 'Monk level 14 must include Diamond Soul');
 });
 
 // ─────────────────────────────────────────────────────────────
@@ -393,10 +382,9 @@ test('Simulation: Fighter full progression 1 -> 20 and rollback 20 -> 1', () => 
   assert.equal(char.subclass, 'Мастер боевых искусств', 'Subclass must be preserved');
   assert.equal(char.levelHistory.length, 19, 'Must have 19 level-up entries in history');
 
-  // Fighter gets 7 ASIs: 4, 6, 8, 12, 14, 16, 19.
-  // Each gives +2 STR -> total +14 to STR!
-  assert.equal(char.asiBonuses['СИЛ'], 14, 'Fighter at level 20 must have +14 STR from 7 ASIs');
-  assert.equal(getTotalScore(char, 'СИЛ'), 30, 'Total STR should be 16 + 14 = 30');
+  // Fighter gets 3 active ASIs (4, 6, 8) -> +6 STR
+  assert.equal(char.asiBonuses['СИЛ'], 6, 'Fighter must have +6 STR from 3 active ASIs (4, 6, 8)');
+  assert.equal(getTotalScore(char, 'СИЛ'), 22, 'Total STR should be 16 + 6 = 22');
 
   // Now roll back from 20 to 1
   for (let lvl = 20; lvl >= 2; lvl--) {
@@ -459,10 +447,9 @@ test('Simulation: Rogue full progression 1 -> 20 and rollback 20 -> 1', () => {
   assert.equal(char.subclass, 'Вор', 'Subclass must be preserved');
   assert.equal(char.levelHistory.length, 19, 'Must have 19 level-up entries in history');
 
-  // Rogue gets 6 ASIs: 4, 8, 10, 12, 16, 19.
-  // Each gives +2 DEX -> total +12 to DEX!
-  assert.equal(char.asiBonuses['ЛОВ'], 12, 'Rogue at level 20 must have +12 DEX from 6 ASIs');
-  assert.equal(getTotalScore(char, 'ЛОВ'), 28, 'Total DEX should be 16 + 12 = 28');
+  // Rogue gets 3 active ASIs (4, 8, 10) -> +6 DEX
+  assert.equal(char.asiBonuses['ЛОВ'], 6, 'Rogue must have +6 DEX from 3 active ASIs (4, 8, 10)');
+  assert.equal(getTotalScore(char, 'ЛОВ'), 22, 'Total DEX should be 16 + 6 = 22');
 
   // Roll back from 20 to 1
   for (let lvl = 20; lvl >= 2; lvl--) {
@@ -520,8 +507,8 @@ test('Simulation: Barbarian full progression 1 -> 20 and rollback 20 -> 1', () =
   // HP: 15 + 19 * 10 = 205
   assert.equal(char.hpMax, 205, 'Barbarian level 20 max HP must be 205 (15 + 19*10)');
   assert.equal(char.subclass, 'Путь берсерка', 'Subclass must be preserved');
-  // Barbarian gets 5 ASIs: 4, 8, 12, 16, 19 -> +10 to STR
-  assert.equal(char.asiBonuses['СИЛ'], 10, 'Barbarian at level 20 must have +10 STR from 5 ASIs');
+  // Barbarian gets 2 active ASIs (4, 8) -> +4 STR
+  assert.equal(char.asiBonuses['СИЛ'], 4, 'Barbarian must have +4 STR from 2 active ASIs (4, 8)');
 
   // Roll back 20 -> 1
   for (let lvl = 20; lvl >= 2; lvl--) {
@@ -579,11 +566,9 @@ test('Simulation: Monk full progression 1 -> 20 and rollback 20 -> 1', () => {
     char = simulateLevelUp(char, entry);
   }
 
-  // Monk gets 5 ASIs (levels 4, 8, 12, 16, 19).
-  // +10 to WIS -> WIS becomes 16 + 10 = 26 (+8 mod).
-  // AC becomes 10 + 3 (DEX) + 8 (WIS) = 21.
-  assert.equal(char.asiBonuses['МДР'], 10, 'Monk must have +10 WIS from 5 ASIs');
-  assert.equal(getAC(char), 21, 'Monk AC should increase to 21 with boosted WIS');
+  // Monk gets 2 active ASIs (4, 8) -> +4 WIS (16 + 4 = 20, +5 mod -> AC = 10 + 3 + 5 = 18)
+  assert.equal(char.asiBonuses['МДР'], 4, 'Monk must have +4 WIS from 2 active ASIs (4, 8)');
+  assert.equal(getAC(char), 18, 'Monk AC should increase to 18 with boosted WIS');
 
   // Saving throw proficiencies at 14 (Diamond Soul)
   assert.equal(char.savingThrowProficiencies['СИЛ'], true, 'Monk has STR save');
@@ -707,6 +692,6 @@ test('Adversarial 4: UNIVERSAL_MILESTONES defect check (Level 6 & 14 Fighter, Le
   // In generic D&D, lvl 6 and 14 are not universal ASIs, so UNIVERSAL_MILESTONES does not list ASI.
   // The system correctly delegates class-specific ASI checks to isClassASILevel!
   assert.equal(isClassASILevel('Воин', 6), true);
-  assert.equal(isClassASILevel('Воин', 14), true);
+  assert.equal(isClassASILevel('Воин', 14), false);
   assert.equal(isClassASILevel('Плут', 10), true);
 });

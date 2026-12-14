@@ -10,6 +10,7 @@ import {
 import { DND_COMPENDIUM_SPELLS, findSpellByName, type DndSpell } from './spells';
 import { getRacialFeaturesForLevel } from './race-progression';
 import { getSpellSlotsForClassLevel } from './class-progression';
+import { GENIE_KINDS, type GenieKindId } from './warlock-choices';
 
 export { SUBCLASS_EXPANDED_SPELLS, SUBCLASS_FULL_CLASS_SPELLS };
 
@@ -82,6 +83,72 @@ export function isSpellAllowedForCharacter(char: CharacterData, spell: DndSpell 
 
   // 3. Check Subclass Expanded Spells (Domains, Patrons, Oaths, Circles, etc.)
   if (charSubclass) {
+    // 3a. Warlock Genie Kind-specific expanded spells (Dao, Djinni, Efreeti, Marid)
+    if (charSubclass.includes('джинн') || charSubclass.includes('гений') || charSubclass.includes('genie')) {
+      const explicitGenie = (
+        (char as unknown as { genieKind?: string }).genieKind ||
+        (char.levelHistory || []).find(h => h.genieKind)?.genieKind ||
+        ''
+      )
+        .trim()
+        .toLowerCase();
+      let kindId: GenieKindId | undefined =
+        explicitGenie && explicitGenie in GENIE_KINDS ? (explicitGenie as GenieKindId) : undefined;
+
+      if (!kindId) {
+        for (const t of char.traitsList || []) {
+          const tid = (t.id || '').toLowerCase();
+          const tname = (t.name || '').toLowerCase();
+          if (tid.startsWith('genie-')) {
+            const candidate = tid.replace('genie-', '') as GenieKindId;
+            if (candidate in GENIE_KINDS) {
+              kindId = candidate;
+              break;
+            }
+          }
+          if (
+            tid === 'warlock-genie-kind' ||
+            tname.includes('вид джинна') ||
+            tname.includes('покровитель: джинн')
+          ) {
+            if (tname.includes('дао') || tname.includes('dao') || tname.includes('земля')) kindId = 'dao';
+            else if (tname.includes('ифрит') || tname.includes('efreet') || tname.includes('огонь')) kindId = 'efreeti';
+            else if (tname.includes('марид') || tname.includes('marid') || tname.includes('вода')) kindId = 'marid';
+            else if (
+              tname.includes('воздух') ||
+              tname.includes('djinni') ||
+              tname.includes('(джинн') ||
+              tname.includes(': джинн')
+            ) {
+              kindId = 'djinni';
+            }
+            if (kindId) break;
+          }
+        }
+      }
+
+      if (kindId && GENIE_KINDS[kindId]) {
+        const kind = GENIE_KINDS[kindId];
+        const genieSpells = Object.values(kind.spells).flat();
+        const foundGenie = genieSpells.some(s => {
+          if (s.toLowerCase() === spellObj.name.toLowerCase()) return true;
+          if (spellObj.nameEn && s.toLowerCase() === spellObj.nameEn.toLowerCase()) return true;
+          const resolved = findSpellByName(s);
+          return Boolean(
+            resolved &&
+              (resolved.id === spellObj.id || resolved.name.toLowerCase() === spellObj.name.toLowerCase())
+          );
+        });
+        if (foundGenie) {
+          return {
+            allowed: true,
+            source: 'subclass',
+            sourceLabel: `${char.subclass || 'Гений'} (${kind.name})`,
+          };
+        }
+      }
+    }
+
     for (const [subKey, bonusSpells] of Object.entries(SUBCLASS_EXPANDED_SPELLS)) {
       if (charSubclass.includes(subKey) || subKey.includes(charSubclass)) {
         const found = bonusSpells.some(s => {

@@ -17,6 +17,7 @@ import {
   GAMING_SETS,
   ALL_DND_LANGUAGES,
   FIGHTING_STYLES,
+  getFightingStylesForClass,
 } from '@/components/wizard/wizard-helpers';
 import {
   BATTLE_MASTER_MANEUVERS,
@@ -319,7 +320,7 @@ export function getFeatChoicesConfig(
       base.primaryOption = {
         kind: 'fighting-style',
         label: 'Выберите боевой стиль воина',
-        options: FIGHTING_STYLES.map(fs => ({
+        options: getFightingStylesForClass('fighter').map(fs => ({
           id: fs.id,
           name: fs.name,
           description: fs.description,

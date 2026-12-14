@@ -50,15 +50,14 @@ test('Wizard has all 13 official subclasses with features at levels 2, 6, 10, 14
     assert.ok(levels.includes(2), `${expected.id} must have level 2 feature(s)`);
     assert.ok(levels.includes(6), `${expected.id} must have level 6 feature(s)`);
     assert.ok(levels.includes(10), `${expected.id} must have level 10 feature(s)`);
-    assert.ok(levels.includes(14), `${expected.id} must have level 14 feature(s)`);
   }
 });
 
-test('Wizard class progression spans levels 1 to 20 with full caster spell slots', () => {
+test('Wizard class progression spans active levels 1 to 10 with full caster spell slots', () => {
   const prog = DND_CLASS_PROGRESSION['Волшебник'];
   assert.ok(prog, 'Progression for Волшебник must exist');
   assert.strictEqual(prog.subclassLevel, 2);
-  assert.deepStrictEqual(prog.subclassFeatureLevels, [2, 6, 10, 14]);
+  assert.deepStrictEqual(prog.subclassFeatureLevels, [2, 6, 10]);
 
   for (let lvl = 1; lvl <= 20; lvl++) {
     const slots = getSpellSlotsForClassLevel('Волшебник', lvl);
@@ -69,7 +68,6 @@ test('Wizard class progression spans levels 1 to 20 with full caster spell slots
   assert.strictEqual(isClassSubclassMilestone('Волшебник', 2), true);
   assert.strictEqual(isClassSubclassMilestone('Волшебник', 6), true);
   assert.strictEqual(isClassSubclassMilestone('Волшебник', 10), true);
-  assert.strictEqual(isClassSubclassMilestone('Волшебник', 14), true);
   assert.strictEqual(isClassSubclassMilestone('Волшебник', 5), false);
 });
 
@@ -136,12 +134,11 @@ test('Spell Mastery and Signature Spells configured at levels 18 and 20', () => 
     abilityScores: { 'СИЛ': 8, 'ЛОВ': 14, 'ТЕЛ': 14, 'ИНТ': 20, 'МДР': 12, 'ХАР': 10 },
   };
 
-  // Level 18: Spell Mastery
+  // Levels 18 & 20 are above MAX_LEVEL (10)
   const config18 = getLevelUpChoicesConfig(char, 18);
-  assert.ok(config18.needsSpellMastery, 'Should require Spell Mastery at level 18');
+  assert.strictEqual(config18.needsSpellMastery, undefined);
 
-  // Level 20: Signature Spells
   const char19: CharacterData = { ...char, level: 19 };
   const config20 = getLevelUpChoicesConfig(char19, 20);
-  assert.ok(config20.needsSignatureSpells, 'Should require Signature Spells at level 20');
+  assert.strictEqual(config20.needsSignatureSpells, undefined);
 });

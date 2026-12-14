@@ -61,20 +61,14 @@ test('Warlock level 10 Fiend grants Fiendish Resilience choice', () => {
   assert.strictEqual(config.needsFiendResilience, true);
 });
 
-test('Warlock level 11 grants Mystic Arcanum 6th circle', () => {
+test('Warlock level 11+ returns empty config (capped at MAX_LEVEL = 10)', () => {
   const char10 = { ...baseChar, level: 10 };
-  const config = getLevelUpChoicesConfig(char10, 11);
-  assert.strictEqual(config.needsMysticArcanum, true);
-  assert.strictEqual(config.arcanumCircle, 6);
-  assert.ok(config.arcanumOptions && config.arcanumOptions.length > 0);
-});
+  const config11 = getLevelUpChoicesConfig(char10, 11);
+  assert.strictEqual(config11.needsMysticArcanum, undefined);
 
-test('Warlock level 17 grants Mystic Arcanum 9th circle', () => {
   const char16 = { ...baseChar, level: 16 };
-  const config = getLevelUpChoicesConfig(char16, 17);
-  assert.strictEqual(config.needsMysticArcanum, true);
-  assert.strictEqual(config.arcanumCircle, 9);
-  assert.ok(config.arcanumOptions && config.arcanumOptions.includes('Слово силы: смерть'));
+  const config17 = getLevelUpChoicesConfig(char16, 17);
+  assert.strictEqual(config17.needsMysticArcanum, undefined);
 });
 
 test('Celestial warlock gets bonus cantrips at level 1 via auto-spells', () => {

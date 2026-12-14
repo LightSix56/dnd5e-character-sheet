@@ -336,42 +336,36 @@ test('Subclass Selection Levels: Sorcerer & Warlock at 1, Wizard at 2, Bard & Ar
   assert.equal(getClassSubclassLevel('Изобретатель'), 3, 'Изобретатель must choose specialization at Level 3');
 });
 
-test('Subclass Archetype Feature Milestones: accurate to 5e rules', () => {
-  // Wizard: 2, 6, 10, 14
-  assert.deepEqual(DND_CLASS_PROGRESSION['Волшебник'].subclassFeatureLevels, [2, 6, 10, 14]);
+test('Subclass Archetype Feature Milestones: accurate to 5e rules (active L1-10)', () => {
+  // Wizard: 2, 6, 10
+  assert.deepEqual(DND_CLASS_PROGRESSION['Волшебник'].subclassFeatureLevels, [2, 6, 10]);
   assert.ok(isClassSubclassMilestone('Волшебник', 2));
   assert.ok(isClassSubclassMilestone('Волшебник', 6));
   assert.ok(isClassSubclassMilestone('Волшебник', 10));
-  assert.ok(isClassSubclassMilestone('Волшебник', 14));
   assert.ok(!isClassSubclassMilestone('Волшебник', 3));
 
-  // Sorcerer: 1, 6, 14, 18
-  assert.deepEqual(DND_CLASS_PROGRESSION['Чародей'].subclassFeatureLevels, [1, 6, 14, 18]);
+  // Sorcerer: 1, 6
+  assert.deepEqual(DND_CLASS_PROGRESSION['Чародей'].subclassFeatureLevels, [1, 6]);
   assert.ok(isClassSubclassMilestone('Чародей', 1));
   assert.ok(isClassSubclassMilestone('Чародей', 6));
-  assert.ok(isClassSubclassMilestone('Чародей', 14));
-  assert.ok(isClassSubclassMilestone('Чародей', 18));
   assert.ok(!isClassSubclassMilestone('Чародей', 3));
 
-  // Warlock: 1, 6, 10, 14
-  assert.deepEqual(DND_CLASS_PROGRESSION['Колдун'].subclassFeatureLevels, [1, 6, 10, 14]);
+  // Warlock: 1, 6, 10
+  assert.deepEqual(DND_CLASS_PROGRESSION['Колдун'].subclassFeatureLevels, [1, 6, 10]);
   assert.ok(isClassSubclassMilestone('Колдун', 1));
   assert.ok(isClassSubclassMilestone('Колдун', 6));
   assert.ok(isClassSubclassMilestone('Колдун', 10));
-  assert.ok(isClassSubclassMilestone('Колдун', 14));
 
-  // Bard: 3, 6, 14
-  assert.deepEqual(DND_CLASS_PROGRESSION['Бард'].subclassFeatureLevels, [3, 6, 14]);
+  // Bard: 3, 6
+  assert.deepEqual(DND_CLASS_PROGRESSION['Бард'].subclassFeatureLevels, [3, 6]);
   assert.ok(isClassSubclassMilestone('Бард', 3));
   assert.ok(isClassSubclassMilestone('Бард', 6));
-  assert.ok(isClassSubclassMilestone('Бард', 14));
 
-  // Artificer: 3, 5, 9, 15 (TCE rules)
-  assert.deepEqual(DND_CLASS_PROGRESSION['Изобретатель'].subclassFeatureLevels, [3, 5, 9, 15]);
+  // Artificer: 3, 5, 9 (TCE rules)
+  assert.deepEqual(DND_CLASS_PROGRESSION['Изобретатель'].subclassFeatureLevels, [3, 5, 9]);
   assert.ok(isClassSubclassMilestone('Изобретатель', 3));
   assert.ok(isClassSubclassMilestone('Изобретатель', 5));
   assert.ok(isClassSubclassMilestone('Изобретатель', 9));
-  assert.ok(isClassSubclassMilestone('Изобретатель', 15));
 });
 
 test('Audit Stress: Sorcerer and Warlock Level 1 creation template subclass state', () => {
@@ -502,15 +496,15 @@ test('Warlock Mystic Arcanum 6-9 circles supported by getMaxAvailableSpellSlotLe
 // 4. ASI (ABILITY SCORE IMPROVEMENT) AUDIT
 // ══════════════════════════════════════════════════════════════
 
-test('ASI Levels: Strictly 4, 8, 12, 16, 19 for all 5 arcane classes', () => {
+test('ASI Levels: Strictly 4, 8 for all 5 arcane classes in active L1-10 range', () => {
   const arcaneClasses = ['Волшебник', 'Чародей', 'Колдун', 'Бард', 'Изобретатель'];
-  const expectedASI = [4, 8, 12, 16, 19];
+  const expectedASI = [4, 8];
 
   for (const cls of arcaneClasses) {
     const prog = DND_CLASS_PROGRESSION[cls];
-    assert.deepEqual(prog.asiLevels, expectedASI, `${cls} asiLevels must be [4, 8, 12, 16, 19]`);
+    assert.deepEqual(prog.asiLevels, expectedASI, `${cls} asiLevels must be [4, 8]`);
 
-    for (let lvl = 1; lvl <= 20; lvl++) {
+    for (let lvl = 1; lvl <= 10; lvl++) {
       const isASI = isClassASILevel(cls, lvl);
       const isStandard = isStandardASILevel(lvl, cls);
       if (expectedASI.includes(lvl)) {
@@ -525,19 +519,28 @@ test('ASI Levels: Strictly 4, 8, 12, 16, 19 for all 5 arcane classes', () => {
 });
 
 // ══════════════════════════════════════════════════════════════
-// 5. CLASS FEATURES COMPLETENESS ON EVERY LEVEL (1-20)
+// 5. CLASS FEATURES COMPLETENESS ON ACTIVE LEVELS (1-10)
 // ══════════════════════════════════════════════════════════════
 
-test('Features Completeness: Every level 1-20 has defined features for all 5 arcane classes', () => {
+test('Features Completeness: Active levels 1-10 have defined features for all 5 arcane classes', () => {
   const arcaneClasses = ['Волшебник', 'Чародей', 'Колдун', 'Бард', 'Изобретатель'];
+  const spellOnlyLevels: Record<string, number[]> = {
+    'Волшебник': [5, 7, 9],
+    'Чародей': [7, 9],
+    'Колдун': [5, 7, 9],
+    'Бард': [7, 9],
+    'Изобретатель': [],
+  };
 
   for (const cls of arcaneClasses) {
     const prog = DND_CLASS_PROGRESSION[cls];
     assert.ok(prog, `${cls} progression must exist`);
 
-    for (let lvl = 1; lvl <= 20; lvl++) {
+    for (let lvl = 1; lvl <= 10; lvl++) {
       const feats = getClassFeaturesForLevel(cls, lvl);
-      assert.ok(feats.length > 0, `${cls} must have at least 1 feature at Level ${lvl}`);
+      if (!spellOnlyLevels[cls].includes(lvl)) {
+        assert.ok(feats.length > 0, `${cls} must have at least 1 feature at Level ${lvl}`);
+      }
       for (const f of feats) {
         assert.ok(f.name && f.name.trim().length > 0, `${cls} L${lvl} feature must have a name`);
         assert.ok(f.description && f.description.trim().length > 0, `${cls} L${lvl} feature must have a description`);
@@ -601,7 +604,7 @@ test('Full Stress Cycle: Wizard 1 -> 20 -> 1 level-up and rollback', () => {
   assert.equal(char.level, 20);
   assert.equal(char.hitDice, '20d6');
   assert.equal(char.subclass, 'Школа Воплощения');
-  assert.equal(char.asiBonuses['ИНТ'], 10, '5 ASIs * +2 = +10 to INT');
+  assert.equal(char.asiBonuses['ИНТ'], 4, '2 active ASIs (L4, L8) * +2 = +4 to INT');
   assert.equal(char.spellSlots[9]?.totalSlots, 1);
   assert.equal(char.levelHistory?.length, 19);
 
@@ -661,7 +664,7 @@ test('Full Stress Cycle: Sorcerer 1 -> 20 -> 1 level-up and rollback', () => {
   }
 
   assert.equal(char.level, 20);
-  assert.equal(char.asiBonuses['ХАР'], 10);
+  assert.equal(char.asiBonuses['ХАР'], 4);
   assert.equal(char.spellSlots[9]?.totalSlots, 1);
 
   // Full Rollback
@@ -718,7 +721,7 @@ test('Full Stress Cycle: Warlock 1 -> 20 -> 1 pact slot transformation and rollb
   assert.equal(char.hitDice, '20d8');
   // At Level 20, Warlock has 4 5th-level pact slots
   assert.equal(char.spellSlots[5]?.totalSlots, 4);
-  assert.equal(char.asiBonuses['ХАР'], 10);
+  assert.equal(char.asiBonuses['ХАР'], 4);
 
   // Full Rollback
   for (let targetLevel = 19; targetLevel >= 1; targetLevel--) {
@@ -773,8 +776,8 @@ test('Full Stress Cycle: Bard 1 -> 20 -> 1 level-up and rollback', () => {
 
   assert.equal(char.level, 20);
   assert.equal(char.subclass, 'Коллегия знаний');
-  assert.equal(char.asiBonuses['ХАР'], 5);
-  assert.equal(char.asiBonuses['ЛОВ'], 5);
+  assert.equal(char.asiBonuses['ХАР'], 2);
+  assert.equal(char.asiBonuses['ЛОВ'], 2);
 
   // Full Rollback
   for (let targetLevel = 19; targetLevel >= 1; targetLevel--) {
@@ -829,7 +832,7 @@ test('Full Stress Cycle: Artificer 1 -> 20 -> 1 level-up and rollback', () => {
 
   assert.equal(char.level, 20);
   assert.equal(char.subclass, 'Бронник');
-  assert.equal(char.asiBonuses['ИНТ'], 10);
+  assert.equal(char.asiBonuses['ИНТ'], 4);
   assert.equal(char.spellSlots[5]?.totalSlots, 2);
   assert.equal(char.spellSlots[6], undefined, 'Artificer must not have 6th level spell slots');
 

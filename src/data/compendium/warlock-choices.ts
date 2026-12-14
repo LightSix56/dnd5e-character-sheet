@@ -47,8 +47,12 @@ export function isInvocationAvailable(
   if (inv.pactReq && pactBoon !== inv.pactReq) {
     return false;
   }
-  if (inv.cantripReq && !knownCantrips.includes(inv.cantripReq)) {
-    return false;
+  if (inv.cantripReq) {
+    const reqLower = inv.cantripReq.trim().toLowerCase();
+    const hasCantrip = knownCantrips.some(c => c.trim().toLowerCase() === reqLower);
+    if (!hasCantrip) {
+      return false;
+    }
   }
   return true;
 }

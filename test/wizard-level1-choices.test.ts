@@ -13,9 +13,9 @@ import {
 } from '../src/components/wizard/wizard-helpers';
 import { DND_COMPENDIUM_RACES } from '../src/data/compendium/races';
 
-test('Level 1 Rule Engine: Fighting Styles contains all 6 core styles', () => {
+test('Level 1 Rule Engine: Fighting Styles contains all 13 PHB + TCE styles', () => {
   assert.ok(Array.isArray(FIGHTING_STYLES));
-  assert.equal(FIGHTING_STYLES.length, 6);
+  assert.equal(FIGHTING_STYLES.length, 13);
   const ids = FIGHTING_STYLES.map(s => s.id);
   assert.ok(ids.includes('archery'));
   assert.ok(ids.includes('defense'));
@@ -23,6 +23,8 @@ test('Level 1 Rule Engine: Fighting Styles contains all 6 core styles', () => {
   assert.ok(ids.includes('great-weapon'));
   assert.ok(ids.includes('protection'));
   assert.ok(ids.includes('two-weapon'));
+  assert.ok(ids.includes('perehvat'));
+  assert.ok(ids.includes('srazhenie-vslepuyu'));
 });
 
 test('Level 1 Rule Engine: Draconic Ancestries contains 10 chromatic and metallic dragons', () => {

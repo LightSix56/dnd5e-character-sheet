@@ -14,7 +14,7 @@ import {
   getHitDieSize, getHitDieAverage, getHitDiceNotation, isStandardASILevel, getMilestonesAtLevel, createEmptyLevelUpEntry,
   CLASS_TEMPLATES, ClassTemplate, applyClassTemplate, applyRaceTemplate, ARMOR_AC_MAP,
   recalculateAttacksOnStatsChange,
-  getCarryingCapacity, getJumpDistances, setAttackProficiency, calculateWizardAC,
+  getCarryingCapacity, getJumpDistances, setAttackProficiency,
   normalizeCharacterData, serializeCharacterForExport,
 } from '@/lib/dnd-types';
 import { createClient } from '@/lib/supabase/client';
@@ -65,7 +65,7 @@ import { WARLOCK_INVOCATIONS } from '@/data/compendium/warlock-choices';
 import type { TraitItem } from '@/lib/dnd-types';
 import { readSyncMeta, writeSyncMeta, resolveLoginSync } from '@/lib/cloud-sync-state';
 import { mergeServerGameState } from '@/lib/campaign-merge';
-import { levelUpGate } from '@/lib/xp-thresholds';
+import { levelUpGate, MAX_LEVEL } from '@/lib/xp-thresholds';
 
 import {
   D20Icon, ScrollIcon, SpellbookIcon, ChestIcon, HourglassIcon,
@@ -1267,6 +1267,7 @@ export default function DnDCharacterSheet() {
   const handleLevelUp = useCallback((entry: LevelUpEntry) => {
     // Версия для кампании повышает уровень только при достаточном опыте (кнопка тоже закрыта).
     if (!levelUpGate(latestLocalRef.current.char, activeCampaignRef.current).allowed) return;
+    if (entry.level > MAX_LEVEL) return;
     setChar(prev => {
       const newHP = (prev.hpMax || 0) + entry.hpGained;
       const newAsi = { ...prev.asiBonuses };
@@ -1288,10 +1289,15 @@ export default function DnDCharacterSheet() {
       // Add traits to traitsList
       let updatedTraits = [...(prev.traitsList || [])];
 
-      // If an invocation was swapped out, remove it from traits
+      // If an invocation or option trait was swapped out, remove it from traits
       if (entry.swappedOutInvocation) {
         const swapName = entry.swappedOutInvocation.trim().toLowerCase();
         updatedTraits = updatedTraits.filter(t => !t.name.toLowerCase().includes(swapName));
+      }
+      if (entry.swappedOutTraits && entry.swappedOutTraits.length > 0) {
+        const swapIds = new Set(entry.swappedOutTraits.map(t => t.id));
+        const swapNames = new Set(entry.swappedOutTraits.map(t => t.name.toLowerCase()));
+        updatedTraits = updatedTraits.filter(t => !swapIds.has(t.id) && !swapNames.has(t.name.toLowerCase()));
       }
 
       if (entry.addedTraits && entry.addedTraits.length > 0) {
@@ -1339,13 +1345,29 @@ export default function DnDCharacterSheet() {
         newFeatures = newFeatures ? newFeatures + '\n' + featNote : featNote;
       }
 
-      // Add cantrips
-      const addCantrips = (entry.newCantrips || []).filter(c => c.trim());
-      const updatedCantrips = [...prev.cantrips, ...addCantrips];
-      // Add spells
+      // Add cantrips (from newCantrips and any level-0 entries in newSpells, deduplicated case-insensitively)
+      const knownCantripSet = new Set(prev.cantrips.map(c => c.trim().toLowerCase()));
+      const updatedCantrips = [...prev.cantrips];
+      const pushCantrip = (name: string) => {
+        const clean = name.trim();
+        if (!clean) return;
+        const norm = clean.toLowerCase();
+        if (!knownCantripSet.has(norm)) {
+          knownCantripSet.add(norm);
+          updatedCantrips.push(clean);
+        }
+      };
+      for (const c of (entry.newCantrips || [])) {
+        pushCantrip(c);
+      }
+      // Add spells (circle >= 1 into spellsByLevel; circle 0 goes into cantrips)
       const updatedSpells = { ...prev.spellsByLevel };
       for (const spell of (entry.newSpells || [])) {
         if (!spell.name.trim()) continue;
+        if (spell.level === 0) {
+          pushCantrip(spell.name);
+          continue;
+        }
         const lvl = spell.level;
         const existing = updatedSpells[lvl] || [];
         if (!existing.some(s => s.name.toLowerCase() === spell.name.toLowerCase())) {
@@ -1380,36 +1402,8 @@ export default function DnDCharacterSheet() {
         updatedEquipText = updatedEquipText ? updatedEquipText + '\n' + entry.newEquipmentText : entry.newEquipmentText;
       }
 
-      // Update armor class if Defense fighting style is selected and armor is equipped
-      let updatedArmorClass = prev.armorClass;
-      const isDefenseStyle =
-        entry.selectedFightingStyle === 'defense' ||
-        (entry.addedTraits || []).some(t => t.name.toLowerCase().includes('оборона'));
-
-      if (isDefenseStyle && prev.equippedArmor) {
-        const dexScore = (prev.abilityScores['ЛОВ'] || 10) + (newAsi['ЛОВ'] || 0) + (prev.abilityBonuses?.['ЛОВ'] || 0);
-        const conScore = (prev.abilityScores['ТЕЛ'] || 10) + (newAsi['ТЕЛ'] || 0) + (prev.abilityBonuses?.['ТЕЛ'] || 0);
-        const wisScore = (prev.abilityScores['МДР'] || 10) + (newAsi['МДР'] || 0) + (prev.abilityBonuses?.['МДР'] || 0);
-        const dexMod = calcModifier(dexScore);
-        const conMod = calcModifier(conScore);
-        const wisMod = calcModifier(wisScore);
-        const isDraconic = updatedTraits.some(t =>
-          t.name.toLowerCase().includes('драконья устойчивость') ||
-          t.name.toLowerCase().includes('draconic resilience')
-        );
-        updatedArmorClass = calculateWizardAC(
-          prev.className,
-          prev.equippedArmor,
-          !!prev.equippedShield,
-          dexMod,
-          conMod,
-          wisMod,
-          {
-            hasDefenseFightingStyle: true,
-            isDraconicSorcerer: isDraconic,
-          }
-        );
-      }
+      // Preserve dynamic AC calculation (prev.armorClass === null uses getCalculatedAC, which detects Defense style from traitsList)
+      const updatedArmorClass = prev.armorClass;
 
       return {
         ...prev,
@@ -1477,8 +1471,14 @@ export default function DnDCharacterSheet() {
         updatedTraits = updatedTraits.filter(t => !addedIds.has(t.id) && !addedNames.has(t.name.toLowerCase()));
       }
 
-      // If an invocation was swapped out at this level, restore the original one
-      if (last?.swappedOutInvocation) {
+      // If an invocation or option trait was swapped out at this level, restore the original one
+      if (last?.swappedOutTraits && last.swappedOutTraits.length > 0) {
+        for (const orig of last.swappedOutTraits) {
+          if (!updatedTraits.some(t => t.id === orig.id || t.name.toLowerCase() === orig.name.toLowerCase())) {
+            updatedTraits.push(orig);
+          }
+        }
+      } else if (last?.swappedOutInvocation) {
         const inv = WARLOCK_INVOCATIONS.find(opt => opt.name.toLowerCase() === last.swappedOutInvocation?.toLowerCase());
         if (inv) {
           updatedTraits.push({
@@ -1529,11 +1529,14 @@ export default function DnDCharacterSheet() {
         newFeatures = newFeatures.replace(featNote, '').replace(/\n{2,}/g, '\n').trim();
       }
 
-      // Remove cantrips added at this level
+      // Remove cantrips added at this level (including any level-0 spells from legacy entries)
       let updatedCantrips = [...prev.cantrips];
-      if (last?.newCantrips) {
-        const removeSet = new Set(last.newCantrips);
-        updatedCantrips = updatedCantrips.filter(c => !removeSet.has(c));
+      const cantripsToRemove = new Set<string>([
+        ...(last?.newCantrips || []).map(c => c.trim().toLowerCase()),
+        ...(last?.newSpells || []).filter(s => s.level === 0).map(s => s.name.trim().toLowerCase()),
+      ]);
+      if (cantripsToRemove.size > 0) {
+        updatedCantrips = updatedCantrips.filter(c => !cantripsToRemove.has(c.trim().toLowerCase()));
       }
       // Remove spells added at this level
       const updatedSpells = { ...prev.spellsByLevel };
@@ -1541,7 +1544,7 @@ export default function DnDCharacterSheet() {
         for (const spell of last.newSpells) {
           const lvl = spell.level;
           if (updatedSpells[lvl]) {
-            updatedSpells[lvl] = updatedSpells[lvl].filter(s => s.name !== spell.name);
+            updatedSpells[lvl] = updatedSpells[lvl].filter(s => s.name.toLowerCase() !== spell.name.toLowerCase());
           }
         }
       }
@@ -1582,35 +1585,8 @@ export default function DnDCharacterSheet() {
         updatedEquipText = updatedEquipText.replace(last.newEquipmentText, '').replace(/\n{2,}/g, '\n').trim();
       }
 
-      // Revert AC if Defense fighting style was chosen at this level
-      let updatedArmorClass = prev.armorClass;
-      const lastHadDefense =
-        last?.selectedFightingStyle === 'defense' ||
-        (last?.addedTraits || []).some(t => t.name.toLowerCase().includes('оборона'));
-      if (lastHadDefense && prev.equippedArmor && typeof prev.armorClass === 'number') {
-        const dexScore = (prev.abilityScores['ЛОВ'] || 10) + (newAsi['ЛОВ'] || 0) + (prev.abilityBonuses?.['ЛОВ'] || 0);
-        const conScore = (prev.abilityScores['ТЕЛ'] || 10) + (newAsi['ТЕЛ'] || 0) + (prev.abilityBonuses?.['ТЕЛ'] || 0);
-        const wisScore = (prev.abilityScores['МДР'] || 10) + (newAsi['МДР'] || 0) + (prev.abilityBonuses?.['МДР'] || 0);
-        const dexMod = calcModifier(dexScore);
-        const conMod = calcModifier(conScore);
-        const wisMod = calcModifier(wisScore);
-        const isDraconic = updatedTraits.some(t =>
-          t.name.toLowerCase().includes('драконья устойчивость') ||
-          t.name.toLowerCase().includes('draconic resilience')
-        );
-        updatedArmorClass = calculateWizardAC(
-          prev.className,
-          prev.equippedArmor,
-          !!prev.equippedShield,
-          dexMod,
-          conMod,
-          wisMod,
-          {
-            hasDefenseFightingStyle: false,
-            isDraconicSorcerer: isDraconic,
-          }
-        );
-      }
+      // Preserve dynamic AC calculation (prev.armorClass === null recalculates automatically from updatedTraits)
+      const updatedArmorClass = prev.armorClass;
 
       return {
         ...prev,

@@ -17,7 +17,7 @@ import {
 import { DndSpell } from '../src/data/compendium/spells';
 
 describe('Level-Up Interactive Choices Engine', () => {
-  it('Paladin level 2 returns 4 paladin fighting styles', () => {
+  it('Paladin level 2 returns 7 paladin fighting styles (PHB + TCE)', () => {
     const char: CharacterData = {
       ...createDefaultCharacter(),
       className: 'Паладин',
@@ -26,12 +26,14 @@ describe('Level-Up Interactive Choices Engine', () => {
     const config = getLevelUpChoicesConfig(char, 2);
     assert.strictEqual(config.needsFightingStyle, true);
     assert.ok(config.fightingStyleOptions);
-    assert.strictEqual(config.fightingStyleOptions.length, 4);
-    const styleIds = config.fightingStyleOptions.map(o => o.id).sort();
-    assert.deepStrictEqual(styleIds, ['defense', 'dueling', 'great-weapon', 'protection'].sort());
+    assert.strictEqual(config.fightingStyleOptions.length, 7);
+    const styleIds = config.fightingStyleOptions.map(o => o.id);
+    for (const id of ['defense', 'dueling', 'great-weapon', 'protection', 'blagoslovennyy-voin']) {
+      assert.ok(styleIds.includes(id), `Expected paladin style ${id}`);
+    }
   });
 
-  it('Ranger level 2 returns 4 ranger fighting styles', () => {
+  it('Ranger level 2 returns 7 ranger fighting styles (PHB + TCE)', () => {
     const char: CharacterData = {
       ...createDefaultCharacter(),
       className: 'Следопыт',
@@ -40,12 +42,14 @@ describe('Level-Up Interactive Choices Engine', () => {
     const config = getLevelUpChoicesConfig(char, 2);
     assert.strictEqual(config.needsFightingStyle, true);
     assert.ok(config.fightingStyleOptions);
-    assert.strictEqual(config.fightingStyleOptions.length, 4);
-    const styleIds = config.fightingStyleOptions.map(o => o.id).sort();
-    assert.deepStrictEqual(styleIds, ['archery', 'defense', 'dueling', 'two-weapon'].sort());
+    assert.strictEqual(config.fightingStyleOptions.length, 7);
+    const styleIds = config.fightingStyleOptions.map(o => o.id);
+    for (const id of ['archery', 'defense', 'dueling', 'two-weapon', 'voin-druid']) {
+      assert.ok(styleIds.includes(id), `Expected ranger style ${id}`);
+    }
   });
 
-  it('Fighter (Champion) level 10 returns all 6 fighting styles', () => {
+  it('Fighter (Champion) level 10 returns 11 fighter fighting styles (PHB + TCE)', () => {
     const char: CharacterData = {
       ...createDefaultCharacter(),
       className: 'Воин',
@@ -55,7 +59,7 @@ describe('Level-Up Interactive Choices Engine', () => {
     const config = getLevelUpChoicesConfig(char, 10);
     assert.strictEqual(config.needsFightingStyle, true);
     assert.ok(config.fightingStyleOptions);
-    assert.strictEqual(config.fightingStyleOptions.length, 6);
+    assert.strictEqual(config.fightingStyleOptions.length, 11);
   });
 
   it('Bard level 3 and level 10 return needsExpertise: true with expertiseCount: 2', () => {
@@ -114,18 +118,18 @@ describe('Level-Up Interactive Choices Engine', () => {
     const config3 = getLevelUpChoicesConfig(char, 3);
     assert.strictEqual(config3.needsMetamagic, true);
     assert.strictEqual(config3.metamagicCount, 2);
-    assert.strictEqual(config3.metamagicOptions?.length, 8);
+    assert.strictEqual(config3.metamagicOptions?.length, 10);
 
     const config10 = getLevelUpChoicesConfig(char, 10);
     assert.strictEqual(config10.needsMetamagic, true);
     assert.strictEqual(config10.metamagicCount, 1);
 
+    // Above MAX_LEVEL (10) returns empty config
     const config17 = getLevelUpChoicesConfig(char, 17);
-    assert.strictEqual(config17.needsMetamagic, true);
-    assert.strictEqual(config17.metamagicCount, 1);
+    assert.strictEqual(config17.needsMetamagic, undefined);
   });
 
-  it('Warlock level 2 returns 2 invocations and level 5 returns 1 with levelReq filtering', () => {
+  it('Warlock level 2 returns 2 invocations and level 5 returns 1 with levelReq + pactReq filtering', () => {
     const char: CharacterData = {
       ...createDefaultCharacter(),
       className: 'Колдун',
@@ -136,13 +140,23 @@ describe('Level-Up Interactive Choices Engine', () => {
     assert.strictEqual(config2.needsInvocations, true);
     assert.strictEqual(config2.invocationsCount, 2);
     assert.ok(config2.invocationsOptions);
-    // levelReq <= 2 should NOT include thirsting-blade (levelReq: 5)
+    // levelReq <= 2 should NOT include thirsting-blade (levelReq: 5, pactReq: blade)
     assert.strictEqual(config2.invocationsOptions.some(i => i.id === 'thirsting-blade'), false);
 
-    const config5 = getLevelUpChoicesConfig(char, 5);
-    assert.strictEqual(config5.needsInvocations, true);
-    assert.strictEqual(config5.invocationsCount, 1);
-    assert.strictEqual(config5.invocationsOptions?.some(i => i.id === 'thirsting-blade'), true);
+    // Without Pact of the Blade, thirsting-blade must NOT be offered at L5
+    const config5NoBlade = getLevelUpChoicesConfig(char, 5);
+    assert.strictEqual(config5NoBlade.needsInvocations, true);
+    assert.strictEqual(config5NoBlade.invocationsCount, 1);
+    assert.strictEqual(config5NoBlade.invocationsOptions?.some(i => i.id === 'thirsting-blade'), false);
+
+    // With Pact of the Blade, thirsting-blade IS offered at L5
+    const bladeChar: CharacterData = {
+      ...char,
+      level: 4,
+      traitsList: [{ id: 'pact-boon-blade', name: 'Договор клинка', source: 'Колдун' }],
+    };
+    const config5Blade = getLevelUpChoicesConfig(bladeChar, 5);
+    assert.strictEqual(config5Blade.invocationsOptions?.some(i => i.id === 'thirsting-blade'), true);
   });
 
   it('Ranger Hunter choices at level 3 and 7', () => {
@@ -194,7 +208,7 @@ describe('Level-Up Interactive Choices Engine', () => {
     const config = getLevelUpChoicesConfig(char, 3);
     assert.strictEqual(config.needsManeuvers, true);
     assert.strictEqual(config.maneuverCount, 3);
-    assert.strictEqual(config.maneuverOptions?.length, 16);
+    assert.strictEqual(config.maneuverOptions?.length, 23);
   });
 
   it('subclassOverride parameter works when char.subclass is not yet set', () => {

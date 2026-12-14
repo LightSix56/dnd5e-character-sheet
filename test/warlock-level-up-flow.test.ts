@@ -77,38 +77,27 @@ test('Warlock Level-Up Progression Flow & Choices', async (t) => {
     assert.ok(config.fiendResilienceOptions?.includes('холод'));
   });
 
-  await t.test('Level 11: Grants Mystic Arcanum 6th circle and 3 pact slots of 5th circle', () => {
-    const char: CharacterData = {
+  await t.test('Level 11+: Level-up choices capped at MAX_LEVEL = 10 (no Mystic Arcanum deadlock)', () => {
+    const char10: CharacterData = {
       ...createDefaultCharacter(),
       className: 'Колдун',
       level: 10,
       subclass: 'Архифея',
     };
 
-    const config = getLevelUpChoicesConfig(char, 11);
-    assert.strictEqual(config.needsMysticArcanum, true);
-    assert.strictEqual(config.arcanumCircle, 6);
-    assert.ok(config.arcanumOptions?.length! > 0);
+    const config11 = getLevelUpChoicesConfig(char10, 11);
+    assert.strictEqual(config11.needsMysticArcanum, undefined);
 
-    const slots = getSpellSlotsForClassLevel('Колдун', 11);
-    assert.deepStrictEqual(slots, { 5: 3 }); // 3 slots of 5th circle
-  });
+    const slots11 = getSpellSlotsForClassLevel('Колдун', 11);
+    assert.deepStrictEqual(slots11, { 5: 3 });
 
-  await t.test('Level 17: Grants Mystic Arcanum 9th circle and 4 pact slots of 5th circle', () => {
-    const char: CharacterData = {
+    const char16: CharacterData = {
       ...createDefaultCharacter(),
       className: 'Колдун',
       level: 16,
       subclass: 'Архифея',
     };
-
-    const config = getLevelUpChoicesConfig(char, 17);
-    assert.strictEqual(config.needsMysticArcanum, true);
-    assert.strictEqual(config.arcanumCircle, 9);
-    assert.ok(config.arcanumOptions?.includes('Слово силы: смерть'));
-    assert.ok(config.arcanumOptions?.includes('Истинное превращение'));
-
-    const slots = getSpellSlotsForClassLevel('Колдун', 17);
-    assert.deepStrictEqual(slots, { 5: 4 }); // 4 slots of 5th circle
+    const config17 = getLevelUpChoicesConfig(char16, 17);
+    assert.strictEqual(config17.needsMysticArcanum, undefined);
   });
 });

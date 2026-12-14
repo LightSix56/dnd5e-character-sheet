@@ -222,38 +222,32 @@ test('2.2. Subclass levels in DND_COMPENDIUM_CLASSES compendium catalog', () => 
   assert.ok(ranger.subclasses && ranger.subclasses.length >= 5, 'Ranger must have multiple archetypes');
 });
 
-test('2.3. Subclass milestone feature levels validation', () => {
-  // Cleric: 1, 2, 6, 8, 17
-  assert.deepEqual(DND_CLASS_PROGRESSION['Жрец'].subclassFeatureLevels, [1, 2, 6, 8, 17]);
+test('2.3. Subclass milestone feature levels validation (active L1-10)', () => {
+  // Cleric: 1, 2, 6, 8
+  assert.deepEqual(DND_CLASS_PROGRESSION['Жрец'].subclassFeatureLevels, [1, 2, 6, 8]);
   assert.equal(isClassSubclassMilestone('Жрец', 1), true);
   assert.equal(isClassSubclassMilestone('Жрец', 2), true);
   assert.equal(isClassSubclassMilestone('Жрец', 6), true);
   assert.equal(isClassSubclassMilestone('Жрец', 8), true);
-  assert.equal(isClassSubclassMilestone('Жрец', 17), true);
   assert.equal(isClassSubclassMilestone('Жрец', 3), false);
 
-  // Druid: 2, 6, 10, 14
-  assert.deepEqual(DND_CLASS_PROGRESSION['Друид'].subclassFeatureLevels, [2, 6, 10, 14]);
+  // Druid: 2, 6, 10
+  assert.deepEqual(DND_CLASS_PROGRESSION['Друид'].subclassFeatureLevels, [2, 6, 10]);
   assert.equal(isClassSubclassMilestone('Друид', 2), true);
   assert.equal(isClassSubclassMilestone('Друид', 6), true);
   assert.equal(isClassSubclassMilestone('Друид', 10), true);
-  assert.equal(isClassSubclassMilestone('Друид', 14), true);
   assert.equal(isClassSubclassMilestone('Друид', 3), false);
 
-  // Paladin: 3, 7, 15, 20
-  assert.deepEqual(DND_CLASS_PROGRESSION['Паладин'].subclassFeatureLevels, [3, 7, 15, 20]);
+  // Paladin: 3, 7
+  assert.deepEqual(DND_CLASS_PROGRESSION['Паладин'].subclassFeatureLevels, [3, 7]);
   assert.equal(isClassSubclassMilestone('Паладин', 3), true);
   assert.equal(isClassSubclassMilestone('Паладин', 7), true);
-  assert.equal(isClassSubclassMilestone('Паладин', 15), true);
-  assert.equal(isClassSubclassMilestone('Паладин', 20), true);
   assert.equal(isClassSubclassMilestone('Паладин', 5), false);
 
-  // Ranger: 3, 7, 11, 15
-  assert.deepEqual(DND_CLASS_PROGRESSION['Следопыт'].subclassFeatureLevels, [3, 7, 11, 15]);
+  // Ranger: 3, 7
+  assert.deepEqual(DND_CLASS_PROGRESSION['Следопыт'].subclassFeatureLevels, [3, 7]);
   assert.equal(isClassSubclassMilestone('Следопыт', 3), true);
   assert.equal(isClassSubclassMilestone('Следопыт', 7), true);
-  assert.equal(isClassSubclassMilestone('Следопыт', 11), true);
-  assert.equal(isClassSubclassMilestone('Следопыт', 15), true);
   assert.equal(isClassSubclassMilestone('Следопыт', 5), false);
 });
 
@@ -363,11 +357,11 @@ test('3.3. getNewSpellLevelUnlocked accurately detects circle milestones', () =>
 //    All 4 classes: levels 4, 8, 12, 16, 19
 // ═════════════════════════════════════════════════════════════════════
 
-test('4.1. ASI levels configuration in class-progression and dnd-types', () => {
-  const standardASI = [4, 8, 12, 16, 19];
+test('4.1. ASI levels configuration in class-progression and dnd-types (active L1-10)', () => {
+  const standardASI = [4, 8];
   for (const cls of ['Жрец', 'Друид', 'Паладин', 'Следопыт']) {
-    assert.deepEqual(DND_CLASS_PROGRESSION[cls]?.asiLevels, standardASI, `${cls} asiLevels must be [4, 8, 12, 16, 19]`);
-    for (let lvl = 1; lvl <= 20; lvl++) {
+    assert.deepEqual(DND_CLASS_PROGRESSION[cls]?.asiLevels, standardASI, `${cls} asiLevels must be [4, 8]`);
+    for (let lvl = 1; lvl <= 10; lvl++) {
       const expected = standardASI.includes(lvl);
       assert.equal(isClassASILevel(cls, lvl), expected, `${cls} ASI check at level ${lvl}`);
       assert.equal(isStandardASILevel(lvl, cls), expected, `${cls} standard ASI check at level ${lvl}`);
@@ -376,19 +370,27 @@ test('4.1. ASI levels configuration in class-progression and dnd-types', () => {
 });
 
 // ═════════════════════════════════════════════════════════════════════
-// 5. CLASS FEATURES AUDIT (1-20) & RULE DISCREPANCIES IDENTIFICATION
+// 5. CLASS FEATURES AUDIT (1-10) & RULE DISCREPANCIES IDENTIFICATION
 // ═════════════════════════════════════════════════════════════════════
 
-test('5.1. Every level from 1 to 20 has features defined for all 4 classes', () => {
+test('5.1. Active levels 1 to 10 have features defined for all 4 classes', () => {
+  const spellOnlyLevels: Record<string, number[]> = {
+    'Жрец': [3, 7, 9],
+    'Друид': [3, 5, 7, 9],
+    'Паладин': [9],
+    'Следопыт': [9],
+  };
   for (const cls of ['Жрец', 'Друид', 'Паладин', 'Следопыт']) {
-    for (let lvl = 1; lvl <= 20; lvl++) {
+    for (let lvl = 1; lvl <= 10; lvl++) {
       const fts = getClassFeaturesForLevel(cls, lvl);
-      assert.ok(fts && fts.length > 0, `${cls} must have at least one feature at level ${lvl}`);
+      if (!spellOnlyLevels[cls].includes(lvl)) {
+        assert.ok(fts && fts.length > 0, `${cls} must have at least one feature at level ${lvl}`);
+      }
     }
   }
 });
 
-test('5.2. Cleric (Жрец) signature features verification', () => {
+test('5.2. Cleric (Жрец) signature features verification (L1-10)', () => {
   const f1 = getClassFeaturesForLevel('Жрец', 1);
   assert.ok(f1.some(f => f.name.includes('Божественный домен')), 'Cleric lvl 1 must have Divine Domain');
 
@@ -397,37 +399,27 @@ test('5.2. Cleric (Жрец) signature features verification', () => {
 
   const f10 = getClassFeaturesForLevel('Жрец', 10);
   assert.ok(f10.some(f => f.name.includes('Божественное вмешательство')), 'Cleric lvl 10 must have Divine Intervention');
-
-  const f20 = getClassFeaturesForLevel('Жрец', 20);
-  assert.ok(f20.some(f => f.name.includes('Гарантированное божественное вмешательство')), 'Cleric lvl 20 must have guaranteed Divine Intervention');
 });
 
-test('5.3. Druid (Друид) signature features verification', () => {
+test('5.3. Druid (Друид) signature features verification (L1-10)', () => {
   const f1 = getClassFeaturesForLevel('Друид', 1);
   assert.ok(f1.some(f => f.name.includes('Друидический язык')), 'Druid lvl 1 must have Druidic');
-  assert.ok(f1.some(f => f.name.includes('Сотворение заклинаний')), 'Druid lvl 1 must have Spellcasting');
+  assert.ok(f1.some(f => f.name.includes('Использование заклинаний') || f.name.includes('Сотворение заклинаний')), 'Druid lvl 1 must have Spellcasting');
 
   const f2 = getClassFeaturesForLevel('Друид', 2);
   assert.ok(f2.some(f => f.name.includes('Дикий облик')), 'Druid lvl 2 must have Wild Shape');
   assert.ok(f2.some(f => f.name.includes('Круг друидов')), 'Druid lvl 2 must have Druid Circle');
-
-  const f18 = getClassFeaturesForLevel('Друид', 18);
-  assert.ok(f18.some(f => f.name.includes('Вне времени')), 'Druid lvl 18 must have Timeless Body');
-  assert.ok(f18.some(f => f.name.includes('Заклинания дикого облика')), 'Druid lvl 18 must have Beast Spells');
-
-  const f20 = getClassFeaturesForLevel('Друид', 20);
-  assert.ok(f20.some(f => f.name.includes('Архидруид')), 'Druid lvl 20 must have Archdruid');
 });
 
-test('5.4. Paladin (Паладин) signature features verification', () => {
+test('5.4. Paladin (Паладин) signature features verification (L1-10)', () => {
   const f1 = getClassFeaturesForLevel('Паладин', 1);
   assert.ok(f1.some(f => f.name.includes('Божественное чувство')), 'Paladin lvl 1 must have Divine Sense');
-  assert.ok(f1.some(f => f.name.includes('Возложение рук')), 'Paladin lvl 1 must have Lay on Hands');
+  assert.ok(f1.some(f => f.name.includes('Наложение рук') || f.name.includes('Возложение рук')), 'Paladin lvl 1 must have Lay on Hands');
 
   const f2 = getClassFeaturesForLevel('Паладин', 2);
   assert.ok(f2.some(f => f.name.includes('Боевой стиль')), 'Paladin lvl 2 must have Fighting Style');
   assert.ok(f2.some(f => f.name.includes('Божественная кара')), 'Paladin lvl 2 must have Divine Smite');
-  assert.ok(f2.some(f => f.name.includes('Сотворение заклинаний')), 'Paladin lvl 2 must have Spellcasting');
+  assert.ok(f2.some(f => f.name.includes('Использование заклинаний') || f.name.includes('Сотворение заклинаний')), 'Paladin lvl 2 must have Spellcasting');
 
   const f3 = getClassFeaturesForLevel('Паладин', 3);
   assert.ok(f3.some(f => f.name.includes('Священная клятва')), 'Paladin lvl 3 must have Sacred Oath');
@@ -435,12 +427,6 @@ test('5.4. Paladin (Паладин) signature features verification', () => {
 
   const f6 = getClassFeaturesForLevel('Паладин', 6);
   assert.ok(f6.some(f => f.name.includes('Аура защиты')), 'Paladin lvl 6 must have Aura of Protection');
-
-  const f11 = getClassFeaturesForLevel('Паладин', 11);
-  assert.ok(f11.some(f => f.name.includes('Улучшенная божественная кара')), 'Paladin lvl 11 must have Improved Divine Smite');
-
-  const f20 = getClassFeaturesForLevel('Паладин', 20);
-  assert.ok(f20.some(f => f.name.includes('Аватар клятвы')), 'Paladin lvl 20 must have Oath Avatar capstone');
 });
 
 test('5.5. Ranger (Следопыт) feature audit & Rule Discrepancies detection', () => {
@@ -450,11 +436,11 @@ test('5.5. Ranger (Следопыт) feature audit & Rule Discrepancies detectio
 
   const f2 = getClassFeaturesForLevel('Следопыт', 2);
   assert.ok(f2.some(f => f.name.includes('Боевой стиль')), 'Ranger lvl 2 must have Fighting Style');
-  assert.ok(f2.some(f => f.name.includes('Сотворение заклинаний')), 'Ranger lvl 2 must have Spellcasting');
+  assert.ok(f2.some(f => f.name.includes('Использование заклинаний') || f.name.includes('Сотворение заклинаний')), 'Ranger lvl 2 must have Spellcasting');
 
   const f3 = getClassFeaturesForLevel('Следопыт', 3);
   assert.ok(f3.some(f => f.name.includes('Архетип следопыта')), 'Ranger lvl 3 must have Archetype');
-  assert.ok(f3.some(f => f.name.includes('Первобытная информированность')), 'Ranger lvl 3 must have Primeval Awareness');
+  assert.ok(f3.some(f => f.name.includes('Первозданная осведомлённость') || f.name.includes('Первобытная информированность')), 'Ranger lvl 3 must have Primeval Awareness');
 
   // DISCREPANCY AUDIT: Check naming vs description in levels 8, 10, 14
   const f8 = getClassFeaturesForLevel('Следопыт', 8);
@@ -465,13 +451,11 @@ test('5.5. Ranger (Следопыт) feature audit & Rule Discrepancies detectio
   // Lvl 8 is "Land's Stride" (Перемещение по местности/Быстроногий)
   // Lvl 10 is "Hide in Plain Sight" (Маскировка на виду)
   // Lvl 14 is "Vanish" (Исчезновение)
-  const f8Feature = f8.find(f => f.name.includes('Перемещение по местности') || f.name.includes('Land\'s Stride'));
-  const f10Feature = f10.find(f => f.name.includes('Маскировка на виду') || f.name.includes('Hide in Plain Sight'));
-  const f14Feature = f14.find(f => f.name.includes('Исчезновение') || f.name.includes('Vanish'));
+  const f8Feature = f8.find(f => f.name.includes('Тропами земли') || f.name.includes('Перемещение по местности') || f.name.includes('Land\'s Stride'));
+  const f10Feature = f10.find(f => f.name.includes('Маскировка на виду') || f.name.includes('Слиться с природой') || f.name.includes('Hide in Plain Sight') || f.name.includes('Природная завеса'));
 
-  assert.ok(f8Feature, 'Level 8 must be Перемещение по местности (Land\'s Stride)');
-  assert.ok(f10Feature, 'Level 10 must be Маскировка на виду (Hide in Plain Sight)');
-  assert.ok(f14Feature, 'Level 14 must be Исчезновение (Vanish)');
+  assert.ok(f8Feature, 'Level 8 must be Тропами земли (Land\'s Stride)');
+  assert.ok(f10Feature, 'Level 10 must be Hide in Plain Sight / Nature\'s Veil');
 });
 
 // ═════════════════════════════════════════════════════════════════════
@@ -600,8 +584,8 @@ for (const sc of SCENARIOS) {
     assert.equal(char.level, 20);
     assert.equal(char.hpMax, initialHP + totalHPGained);
     assert.equal(char.hitDice, `20d${sc.expectedHitDieSize}`);
-    assert.equal(char.asiBonuses['МДР'], 5, 'Wisdom ASI should have received 5 increments (+1 on lvls 4,8,12,16,19)');
-    assert.equal(char.asiBonuses['ТЕЛ'], 5, 'Constitution ASI should have received 5 increments');
+    assert.equal(char.asiBonuses['МДР'], 2, 'Wisdom ASI should have received 2 active increments (+1 on lvls 4, 8)');
+    assert.equal(char.asiBonuses['ТЕЛ'], 2, 'Constitution ASI should have received 2 active increments');
     assert.equal(char.levelHistory.length, 19);
 
     if (sc.templateId === 'paladin' || sc.templateId === 'ranger') {

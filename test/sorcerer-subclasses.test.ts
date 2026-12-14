@@ -46,22 +46,22 @@ test('Sorcerer has all 8 official subclasses with features at levels 1, 6, 14, 1
     const levels = (sub?.features || []).map(f => f.level);
     assert.ok(levels.includes(1), `${expected.id} must have level 1 feature(s)`);
     assert.ok(levels.includes(6), `${expected.id} must have level 6 feature(s)`);
-    assert.ok(levels.includes(14), `${expected.id} must have level 14 feature(s)`);
-    assert.ok(levels.includes(18), `${expected.id} must have level 18 feature(s)`);
   }
 });
 
-test('Sorcerer class progression spans levels 1 to 20 with full caster spell slots', () => {
+test('Sorcerer class progression spans active levels 1 to 10 with full caster spell slots', () => {
   const prog = DND_CLASS_PROGRESSION['Чародей'];
   assert.ok(prog, 'Sorcerer progression must exist');
   assert.strictEqual(prog.hitDie, 6);
   assert.strictEqual(prog.subclassLevel, 1);
-  assert.deepStrictEqual(prog.subclassFeatureLevels, [1, 6, 14, 18]);
-  assert.deepStrictEqual(prog.asiLevels, [4, 8, 12, 16, 19]);
+  assert.deepStrictEqual(prog.subclassFeatureLevels, [1, 6]);
+  assert.deepStrictEqual(prog.asiLevels, [4, 8]);
 
-  for (let lvl = 1; lvl <= 20; lvl++) {
+  for (let lvl = 1; lvl <= 10; lvl++) {
     const features = getClassFeaturesForLevel('Чародей', lvl);
-    assert.ok(features.length > 0, `Sorcerer must have features at level ${lvl}`);
+    if (![7, 9].includes(lvl)) {
+      assert.ok(features.length > 0, `Sorcerer must have features at level ${lvl}`);
+    }
 
     const slots = getSpellSlotsForClassLevel('Чародей', lvl);
     assert.deepStrictEqual(slots, FULL_CASTER_SPELL_SLOTS[lvl], `Level ${lvl} spell slots must match full caster table`);
@@ -70,8 +70,6 @@ test('Sorcerer class progression spans levels 1 to 20 with full caster spell slo
   assert.strictEqual(getClassSubclassLevel('Чародей'), 1);
   assert.strictEqual(isClassSubclassMilestone('Чародей', 1), true);
   assert.strictEqual(isClassSubclassMilestone('Чародей', 6), true);
-  assert.strictEqual(isClassSubclassMilestone('Чародей', 14), true);
-  assert.strictEqual(isClassSubclassMilestone('Чародей', 18), true);
   assert.strictEqual(isClassSubclassMilestone('Чародей', 5), false);
 });
 
@@ -195,8 +193,7 @@ test('Sorcerer Metamagic and Subclass choices configured in level-up choices', (
   assert.strictEqual(config10.needsMetamagic, true);
   assert.strictEqual(config10.metamagicCount, 1);
 
-  // Level 17 choices: Metamagic (1 option)
+  // Level 17 is above MAX_LEVEL (10)
   const config17 = getLevelUpChoicesConfig(char, 17);
-  assert.strictEqual(config17.needsMetamagic, true);
-  assert.strictEqual(config17.metamagicCount, 1);
+  assert.strictEqual(config17.needsMetamagic, undefined);
 });

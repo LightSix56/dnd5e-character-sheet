@@ -27,14 +27,13 @@ test('Warlock class has all 9 official subclasses with features at levels 1, 6, 
     assert.ok(levels.includes(1), `${id} must have level 1 feature`);
     assert.ok(levels.includes(6), `${id} must have level 6 feature`);
     assert.ok(levels.includes(10), `${id} must have level 10 feature`);
-    assert.ok(levels.includes(14), `${id} must have level 14 feature`);
   }
 });
 
 test('Warlock progression has accurate pact slots progression', () => {
   const warlockProg = DND_CLASS_PROGRESSION['Колдун'];
   assert.ok(warlockProg, 'Warlock progression must exist');
-  assert.deepStrictEqual(warlockProg.subclassFeatureLevels, [1, 6, 10, 14]);
+  assert.deepStrictEqual(warlockProg.subclassFeatureLevels, [1, 6, 10]);
 
   // Level 1: 1 slot of 1st circle
   assert.strictEqual(WARLOCK_PACT_SPELL_SLOTS[1][1], 1);

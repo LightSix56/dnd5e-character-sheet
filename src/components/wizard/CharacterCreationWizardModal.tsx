@@ -20,6 +20,10 @@ import {
 } from '@/lib/feat-choices-engine';
 import { FeatChoicesPanel } from '@/components/shared/FeatChoicesPanel';
 import { GENIE_KINDS, GENIE_KINDS_LIST, type GenieKindId } from '@/data/compendium/warlock-choices';
+import { getClassFeaturesForLevel } from '@/data/compendium/class-progression';
+import { getAutoGrantedSpellsForLevel } from '@/data/compendium/auto-spells-engine';
+import { getAvailableSpellsForCharacter } from '@/data/compendium/class-spells';
+import { DIVINE_AFFINITY_OPTIONS } from '@/components/levelup/level-up-choices';
 import {
   generateFantasyName,
   generateRaceFantasyName,
@@ -42,6 +46,7 @@ import {
   EXOTIC_LANGUAGES,
   getClassLevel1ChoicesConfig,
   FIGHTING_STYLES,
+  getFightingStylesForClass,
   RANGER_FAVORED_ENEMIES,
   RANGER_FAVORED_TERRAINS,
   resolveBackgroundSkills,
@@ -107,7 +112,8 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
   const racialFeatChoicesRef = useRef<HTMLDivElement | null>(null);
   const [racialFeatSearch, setRacialFeatSearch] = useState<string>('');
   const [selectedRacialCantrip, setSelectedRacialCantrip] = useState<string>('');
-  const [selectedRacialTool, setSelectedRacialTool] = useState<string>('Инструменты кузнеца');
+  const [selectedRacialTools, setSelectedRacialTools] = useState<string[]>([]);
+  const [selectedRacialWeapons, setSelectedRacialWeapons] = useState<string[]>([]);
   const [selectedDragonColor, setSelectedDragonColor] = useState<string>('Красный');
   const [selectedExtraLanguages, setSelectedExtraLanguages] = useState<string[]>([]);
   const [selectedRacialSize, setSelectedRacialSize] = useState<'Средний' | 'Маленький' | 'Крошечный'>('Средний');
@@ -123,6 +129,7 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
   const [selectedFavoredEnemy, setSelectedFavoredEnemy] = useState<string>('Звери');
   const [selectedFavoredTerrain, setSelectedFavoredTerrain] = useState<string>('Лес');
   const [selectedSorcererDragon, setSelectedSorcererDragon] = useState<string>('Красный');
+  const [selectedDivineAffinity, setSelectedDivineAffinity] = useState<string>('good');
   const [selectedGenieKind, setSelectedGenieKind] = useState<GenieKindId>('dao');
   // Class starting equipment choices: record of choice index -> selected option index
   const [selectedClassEquipmentChoices, setSelectedClassEquipmentChoices] = useState<Record<number, number>>(() => {
@@ -254,12 +261,52 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
 
   const selectedRacialFeatAbilityBonus = racialFeatSelections.abilityBonus ?? null;
 
-  // Reset feat selections if race no longer grants a feat
+  // Reset feat & selections if race no longer grants a feat
   useEffect(() => {
     if (!racialChoicesConfig?.needsFeat && (selectedRacialFeatId || Object.keys(racialFeatSelections).length > 0)) {
+      setSelectedRacialFeatId('');
       setRacialFeatSelections({});
     }
   }, [racialChoicesConfig?.needsFeat, selectedRacialFeatId, racialFeatSelections]);
+
+  // Keep racial tools/weapons valid when race/subrace changes
+  useEffect(() => {
+    if (!racialChoicesConfig?.needsTool) {
+      setSelectedRacialTools(prev => (prev.length === 0 ? prev : []));
+    } else {
+      const allowed = new Set(racialChoicesConfig.toolOptions);
+      const maxCount = racialChoicesConfig.toolCount || 1;
+      setSelectedRacialTools(prev => {
+        const filtered = prev.filter(t => allowed.has(t)).slice(0, maxCount);
+        if (filtered.length === 0 && maxCount === 1 && racialChoicesConfig.toolOptions.length === 1) {
+          return [racialChoicesConfig.toolOptions[0]];
+        }
+        return filtered.length === prev.length ? prev : filtered;
+      });
+    }
+  }, [racialChoicesConfig?.needsTool, racialChoicesConfig?.toolOptions, racialChoicesConfig?.toolCount]);
+
+  const racialWeaponProfOptions = useMemo(() => {
+    const cfg = racialChoicesConfig?.weaponProfConfig;
+    if (!cfg) return [] as string[];
+    if (cfg.options && cfg.options.length > 0) return cfg.options;
+    if (cfg.category === 'martial') return getWeaponsByCategory('martial').map(w => w.name);
+    if (cfg.category === 'simple') return getWeaponsByCategory('simple').map(w => w.name);
+    return [...getWeaponsByCategory('simple'), ...getWeaponsByCategory('martial')].map(w => w.name);
+  }, [racialChoicesConfig?.weaponProfConfig]);
+
+  useEffect(() => {
+    if (!racialChoicesConfig?.needsWeaponProf) {
+      setSelectedRacialWeapons(prev => (prev.length === 0 ? prev : []));
+    } else {
+      const allowed = new Set(racialWeaponProfOptions);
+      const maxCount = racialChoicesConfig.weaponProfConfig?.count || 1;
+      setSelectedRacialWeapons(prev => {
+        const filtered = prev.filter(w => allowed.has(w)).slice(0, maxCount);
+        return filtered.length === prev.length ? prev : filtered;
+      });
+    }
+  }, [racialChoicesConfig?.needsWeaponProf, racialWeaponProfOptions, racialChoicesConfig?.weaponProfConfig?.count]);
 
   // Final effective racial bonuses map
   const racialBonuses = useMemo<Record<AbilityName, number>>(() => {
@@ -438,9 +485,9 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
         if (opt) {
           const placeholder = detectWeaponCategoryPlaceholder(opt);
           if (placeholder.needed) {
-            const w1 = selectedCustomWeapons[`${idx}_0`] || getDefaultWeaponForCategory(placeholder.category, 0);
+            const w1 = selectedCustomWeapons[`${idx}_${optIdx}_0`] || getDefaultWeaponForCategory(placeholder.category, 0);
             if (placeholder.count === 2) {
-              const w2 = selectedCustomWeapons[`${idx}_1`] || getDefaultWeaponForCategory(placeholder.category, 1);
+              const w2 = selectedCustomWeapons[`${idx}_${optIdx}_1`] || getDefaultWeaponForCategory(placeholder.category, 1);
               chosen.push(`${w1}, ${w2}`);
             } else {
               chosen.push(placeholder.hasShield ? `${w1} и щит` : w1);
@@ -473,23 +520,172 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     );
   }, [finalRacialSkills, selectedClassSkills, racialChoicesConfig?.needsFeat, racialFeatSelections.expertise]);
 
+  // Prune stale Rogue expertise skills when race/class skills or feat expertise change
+  useEffect(() => {
+    if (!classChoicesConfig.needsExpertise) return;
+    const availSet = new Set(availableExpertiseSkills);
+    setSelectedExpertise(prev => {
+      const filtered = prev.filter(s => availSet.has(s));
+      return filtered.length === prev.length ? prev : filtered;
+    });
+  }, [classChoicesConfig.needsExpertise, availableExpertiseSkills]);
+
+  // Prune stale backgroundSkillReplacements when race/class skills change
+  useEffect(() => {
+    const existingSet = new Set([...finalRacialSkills, ...selectedClassSkills]);
+    const bgSkillsSet = new Set([
+      ...selectedBackground.skillProficiencies,
+      ...selectedBackgroundSkills,
+    ]);
+    setBackgroundSkillReplacements(prev => {
+      let changed = false;
+      const next: Record<string, string> = {};
+      for (const [orig, repl] of Object.entries(prev)) {
+        if (!bgSkillsSet.has(orig) || !existingSet.has(orig)) {
+          changed = true;
+          continue;
+        }
+        if (repl && (existingSet.has(repl) || bgSkillsSet.has(repl))) {
+          changed = true;
+          continue;
+        }
+        next[orig] = repl;
+      }
+      return changed ? next : prev;
+    });
+  }, [finalRacialSkills, selectedClassSkills, selectedBackground.skillProficiencies, selectedBackgroundSkills]);
+
   // Spellcasting limits
   const spellLimits = useMemo(() => {
     return getClassSpellcastingLimits(selectedClass.name, baseScores, racialBonuses);
   }, [selectedClass, baseScores, racialBonuses]);
 
-  // Available spells for class from compendium
-  const availableClassCantrips = useMemo(() => {
-    return DND_COMPENDIUM_SPELLS.filter(s =>
-      s.level === 0 && (s.classes || []).some(cls => cls.toLowerCase() === selectedClass.name.toLowerCase())
+  // Synthetic character for level-1 spell list & auto-granted subclass spells (Cleric domains, Divine Soul, Aberrant Mind, Clockwork Soul, Warlock patrons & Genie)
+  const syntheticLevel1Char = useMemo(() => {
+    const base = createDefaultCharacter();
+    return {
+      ...base,
+      level: 1,
+      race: selectedRace?.name || '',
+      subrace: selectedSubrace?.name || '',
+      className: selectedClass.name,
+      subclass: selectedClass.subclassLevel === 1 && selectedSubclass ? selectedSubclass.name : '',
+      spellcastingClass: selectedClass.name,
+      ...(classChoicesConfig.needsGenieKind ? { genieKind: selectedGenieKind } : {}),
+    } as CharacterData;
+  }, [selectedRace?.name, selectedSubrace?.name, selectedClass.name, selectedClass.subclassLevel, selectedSubclass, classChoicesConfig.needsGenieKind, selectedGenieKind]);
+
+  const level1AutoSpells = useMemo(() => {
+    return getAutoGrantedSpellsForLevel(
+      syntheticLevel1Char,
+      1,
+      selectedClass.subclassLevel === 1 && selectedSubclass ? selectedSubclass.name : ''
     );
-  }, [selectedClass]);
+  }, [syntheticLevel1Char, selectedClass.subclassLevel, selectedSubclass]);
+
+  const selectedRacialFeatApp = useMemo(() => {
+    if (!racialChoicesConfig?.needsFeat || !selectedRacialFeat) return null;
+    return buildFeatApplicationResult(
+      selectedRacialFeat,
+      selectedRacialFeatChoicesConfig,
+      racialFeatSelections
+    );
+  }, [racialChoicesConfig?.needsFeat, selectedRacialFeat, selectedRacialFeatChoicesConfig, racialFeatSelections]);
+
+  const isToughRacialFeat = useMemo(() => {
+    if (!racialChoicesConfig?.needsFeat || !selectedRacialFeat) return false;
+    return (
+      selectedRacialFeat.id === 'tough' ||
+      selectedRacialFeat.name.toLowerCase().includes('живучий') ||
+      selectedRacialFeat.nameEn.toLowerCase() === 'tough'
+    );
+  }, [racialChoicesConfig?.needsFeat, selectedRacialFeat]);
+
+  const alreadyGrantedCantripsSet = useMemo(() => {
+    const set = new Set<string>();
+    const add = (n?: string) => {
+      if (n && n.trim()) set.add(n.trim().toLowerCase());
+    };
+    if (racialChoicesConfig?.needsCantrip && selectedRacialCantrip) add(selectedRacialCantrip);
+    for (const s of level1AutoSpells) {
+      if (s.level === 0) add(s.name);
+    }
+    const isWarlock = selectedClass.name.toLowerCase().includes('колдун') || selectedClass.id === 'warlock';
+    const subLower = (selectedSubclass?.name || '').toLowerCase();
+    if (isWarlock && (selectedSubclassId.includes('celestial') || subLower.includes('небожитель'))) {
+      add('Свет');
+      add('Священное пламя');
+    }
+    if (isWarlock && (selectedSubclassId.includes('undying') || subLower.includes('бессмертный'))) {
+      add('Уход за умирающим');
+    }
+    for (const c of selectedRacialFeatApp?.cantrips || []) add(c);
+    for (const sp of selectedRacialFeatApp?.spells || []) {
+      if (sp.level === 0) add(sp.name);
+    }
+    return set;
+  }, [
+    racialChoicesConfig?.needsCantrip,
+    selectedRacialCantrip,
+    level1AutoSpells,
+    selectedClass.name,
+    selectedClass.id,
+    selectedSubclass?.name,
+    selectedSubclassId,
+    selectedRacialFeatApp,
+  ]);
+
+  const alreadyGrantedSpellsSet = useMemo(() => {
+    const set = new Set<string>();
+    const add = (n?: string) => {
+      if (n && n.trim()) set.add(n.trim().toLowerCase());
+    };
+    for (const s of level1AutoSpells) {
+      if (s.level === 1) add(s.name);
+    }
+    if (classChoicesConfig.needsDivineAffinity && selectedDivineAffinity) {
+      const opt = DIVINE_AFFINITY_OPTIONS.find(o => o.id === selectedDivineAffinity);
+      if (opt?.spell) add(opt.spell);
+    }
+    for (const sp of selectedRacialFeatApp?.spells || []) {
+      if (sp.level === 1) add(sp.name);
+    }
+    return set;
+  }, [level1AutoSpells, classChoicesConfig.needsDivineAffinity, selectedDivineAffinity, selectedRacialFeatApp]);
+
+  // Available spells for class + subclass (includes Divine Soul -> Cleric, Warlock Patron & Genie expanded lists)
+  const availableClassCantrips = useMemo(() => {
+    return getAvailableSpellsForCharacter(syntheticLevel1Char)
+      .filter(s => s.level === 0)
+      .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  }, [syntheticLevel1Char]);
 
   const availableClassSpells = useMemo(() => {
-    return DND_COMPENDIUM_SPELLS.filter(s =>
-      s.level === 1 && (s.classes || []).some(cls => cls.toLowerCase() === selectedClass.name.toLowerCase())
-    );
-  }, [selectedClass]);
+    return getAvailableSpellsForCharacter(syntheticLevel1Char)
+      .filter(s => s.level === 1)
+      .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  }, [syntheticLevel1Char]);
+
+  // Prune selected cantrips/spells if no longer available or already auto-granted
+  useEffect(() => {
+    const availCantripNames = new Set(availableClassCantrips.map(s => s.name));
+    setSelectedCantrips(prev => {
+      const next = prev.filter(
+        name => availCantripNames.has(name) && !alreadyGrantedCantripsSet.has(name.trim().toLowerCase())
+      );
+      return next.length === prev.length ? prev : next;
+    });
+  }, [availableClassCantrips, alreadyGrantedCantripsSet]);
+
+  useEffect(() => {
+    const availSpellNames = new Set(availableClassSpells.map(s => s.name));
+    setSelectedSpells(prev => {
+      const next = prev.filter(
+        name => availSpellNames.has(name) && !alreadyGrantedSpellsSet.has(name.trim().toLowerCase())
+      );
+      return next.length === prev.length ? prev : next;
+    });
+  }, [availableClassSpells, alreadyGrantedSpellsSet]);
 
   // Total ability scores and modifiers
   const finalAbilityScores = useMemo(() => {
@@ -574,7 +770,8 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     setSelectedRacialFeatId('');
     setRacialFeatSelections({});
     setSelectedRacialCantrip('');
-    setSelectedRacialTool('Инструменты кузнеца');
+    setSelectedRacialTools([]);
+    setSelectedRacialWeapons([]);
     setSelectedDragonColor('Красный');
     setSelectedExtraLanguages([]);
     setSelectedRacialSize(race.choices?.sizeChoice?.[0] || race.size || 'Средний');
@@ -604,7 +801,8 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     setSelectedRacialFeatId('');
     setRacialFeatSelections({});
     setSelectedRacialCantrip('');
-    setSelectedRacialTool('Инструменты кузнеца');
+    setSelectedRacialTools([]);
+    setSelectedRacialWeapons([]);
     setSelectedDragonColor('Красный');
     setSelectedExtraLanguages([]);
     setSelectedRacialSize(subrace.choices?.sizeChoice?.[0] || selectedRace.choices?.sizeChoice?.[0] || selectedRace.size || 'Средний');
@@ -692,6 +890,7 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     setSelectedFavoredEnemy('Звери');
     setSelectedFavoredTerrain('Лес');
     setSelectedSorcererDragon('Красный');
+    setSelectedDivineAffinity('good');
     setSelectedGenieKind('dao');
 
     // For Rogue: auto-suggest the first 2 class skills into selectedExpertise
@@ -842,22 +1041,24 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     setBaseScores(prev => ({ ...prev, [ab]: roll.total }));
   }, []);
 
-  // Spell toggling with strict limits
+  // Spell toggling with strict limits (blocks already auto-granted spells/cantrips)
   const handleToggleCantrip = useCallback((spellName: string) => {
+    if (alreadyGrantedCantripsSet.has(spellName.trim().toLowerCase())) return;
     setSelectedCantrips(prev => {
       if (prev.includes(spellName)) return prev.filter(s => s !== spellName);
       if (prev.length >= spellLimits.cantripsLimit) return prev;
       return [...prev, spellName];
     });
-  }, [spellLimits]);
+  }, [spellLimits, alreadyGrantedCantripsSet]);
 
   const handleToggleSpell = useCallback((spellName: string) => {
+    if (alreadyGrantedSpellsSet.has(spellName.trim().toLowerCase())) return;
     setSelectedSpells(prev => {
       if (prev.includes(spellName)) return prev.filter(s => s !== spellName);
       if (prev.length >= spellLimits.spellsLimit) return prev;
       return [...prev, spellName];
     });
-  }, [spellLimits]);
+  }, [spellLimits, alreadyGrantedSpellsSet]);
 
   // Validation before advancing to next step
   const validateStep = (step: number): { valid: boolean; error?: string } => {
@@ -906,6 +1107,18 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
         return { valid: false, error: 'Пожалуйста, выберите стартовую черту (Feat).' };
       }
       if (racialChoicesConfig?.needsFeat && selectedRacialFeat) {
+        const step1Prereq = checkFeatPrerequisites(selectedRacialFeat, {
+          level: 1,
+          race: selectedRace?.name,
+          subrace: selectedSubrace?.name,
+          existingFeatNames: [],
+        });
+        if (!step1Prereq.satisfied) {
+          return {
+            valid: false,
+            error: `Стартовая черта «${selectedRacialFeat.name}»: ${step1Prereq.unmetReason || 'требования не выполнены'}.`
+          };
+        }
         const featValidation = validateFeatChoices(
           selectedRacialFeat,
           selectedRacialFeatChoicesConfig,
@@ -922,8 +1135,22 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
       if (racialChoicesConfig?.needsCantrip && !selectedRacialCantrip) {
         return { valid: false, error: 'Пожалуйста, выберите дополнительный расовый заговор.' };
       }
-      if (racialChoicesConfig?.needsTool && !selectedRacialTool) {
-        return { valid: false, error: 'Пожалуйста, выберите владение инструментом.' };
+      if (racialChoicesConfig?.needsTool && selectedRacialTools.length < (racialChoicesConfig.toolCount || 1)) {
+        const needCount = racialChoicesConfig.toolCount || 1;
+        return {
+          valid: false,
+          error:
+            needCount > 1
+              ? `Пожалуйста, выберите ${needCount} инструмента (выбрано: ${selectedRacialTools.length}).`
+              : 'Пожалуйста, выберите владение инструментом.'
+        };
+      }
+      if (racialChoicesConfig?.needsWeaponProf && selectedRacialWeapons.length < (racialChoicesConfig.weaponProfConfig?.count || 1)) {
+        const needCount = racialChoicesConfig.weaponProfConfig?.count || 1;
+        return {
+          valid: false,
+          error: `Пожалуйста, выберите ${needCount} вида оружия для расового владения (выбрано: ${selectedRacialWeapons.length}).`
+        };
       }
       if (racialChoicesConfig?.needsDragonColor && !selectedDragonColor) {
         return { valid: false, error: 'Пожалуйста, выберите драконье наследие.' };
@@ -959,8 +1186,14 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
       if (classChoicesConfig.needsFightingStyle && !selectedFightingStyle) {
         return { valid: false, error: 'Пожалуйста, выберите боевой стиль воина.' };
       }
-      if (classChoicesConfig.needsExpertise && selectedExpertise.length < classChoicesConfig.expertiseCount) {
-        return { valid: false, error: `Пожалуйста, выберите ${classChoicesConfig.expertiseCount} навыка для экспертизы плута.` };
+      if (classChoicesConfig.needsExpertise) {
+        const validExpertise = selectedExpertise.filter(s => availableExpertiseSkills.includes(s));
+        if (validExpertise.length < classChoicesConfig.expertiseCount) {
+          return { valid: false, error: `Пожалуйста, выберите ${classChoicesConfig.expertiseCount} навыка для экспертизы плута.` };
+        }
+      }
+      if (classChoicesConfig.needsDivineAffinity && !selectedDivineAffinity) {
+        return { valid: false, error: 'Пожалуйста, выберите мировоззренческий источник силы (Божественная душа).' };
       }
       if (classChoicesConfig.needsFavoredEnemy && !selectedFavoredEnemy) {
         return { valid: false, error: 'Пожалуйста, выберите избранного врага следопыта.' };
@@ -973,6 +1206,23 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
       }
       if (classChoicesConfig.needsGenieKind && !selectedGenieKind) {
         return { valid: false, error: 'Пожалуйста, выберите вид джинна-покровителя (Дао, Джинни, Ифрит или Марид).' };
+      }
+      if (racialChoicesConfig?.needsFeat && selectedRacialFeat) {
+        const step2Prereq = checkFeatPrerequisites(selectedRacialFeat, {
+          level: 1,
+          race: selectedRace?.name,
+          subrace: selectedSubrace?.name,
+          className: selectedClass.name,
+          armorProficiencies: [selectedClass.armorWeaponProfs || ''],
+          canCastSpells: spellLimits.isCaster || Boolean(racialChoicesConfig?.needsCantrip),
+          existingFeatNames: [],
+        });
+        if (!step2Prereq.satisfied) {
+          return {
+            valid: false,
+            error: `Стартовая черта «${selectedRacialFeat.name}» несовместима с классом «${selectedClass.name}»: ${step2Prereq.unmetReason || 'требования не выполнены'}.`
+          };
+        }
       }
       return { valid: true };
     }
@@ -1010,6 +1260,33 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
           }
         }
       }
+      if (racialChoicesConfig?.needsFeat && selectedRacialFeat) {
+        const preFeatStats: Record<AbilityName, number> = {
+          'СИЛ': (finalAbilityScores.totals['СИЛ'] || 10) - (selectedRacialFeatAbilityBonus === 'СИЛ' ? 1 : 0),
+          'ЛОВ': (finalAbilityScores.totals['ЛОВ'] || 10) - (selectedRacialFeatAbilityBonus === 'ЛОВ' ? 1 : 0),
+          'ТЕЛ': (finalAbilityScores.totals['ТЕЛ'] || 10) - (selectedRacialFeatAbilityBonus === 'ТЕЛ' ? 1 : 0),
+          'ИНТ': (finalAbilityScores.totals['ИНТ'] || 10) - (selectedRacialFeatAbilityBonus === 'ИНТ' ? 1 : 0),
+          'МДР': (finalAbilityScores.totals['МДР'] || 10) - (selectedRacialFeatAbilityBonus === 'МДР' ? 1 : 0),
+          'ХАР': (finalAbilityScores.totals['ХАР'] || 10) - (selectedRacialFeatAbilityBonus === 'ХАР' ? 1 : 0),
+        };
+        const step4Prereq = checkFeatPrerequisites(selectedRacialFeat, {
+          stats: preFeatStats,
+          level: 1,
+          race: selectedRace?.name,
+          subrace: selectedSubrace?.name,
+          className: selectedClass.name,
+          armorProficiencies: [selectedClass.armorWeaponProfs || ''],
+          canCastSpells: spellLimits.isCaster || Boolean(racialChoicesConfig?.needsCantrip),
+          background: selectedBackground.name,
+          existingFeatNames: [],
+        });
+        if (!step4Prereq.satisfied) {
+          return {
+            valid: false,
+            error: `Стартовая черта «${selectedRacialFeat.name}»: ${step4Prereq.unmetReason || 'требования не выполнены'}.`
+          };
+        }
+      }
       return { valid: true };
     }
     if (step === 5) {
@@ -1017,8 +1294,16 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
         if (selectedCantrips.length !== spellLimits.cantripsLimit) {
           return { valid: false, error: `Пожалуйста, выберите ровно ${spellLimits.cantripsLimit} заговора (выбрано: ${selectedCantrips.length}).` };
         }
+        const dupCantrip = selectedCantrips.find(c => alreadyGrantedCantripsSet.has(c.trim().toLowerCase()));
+        if (dupCantrip) {
+          return { valid: false, error: `Заговор «${dupCantrip}» уже получен автоматически от расы, подкласса или черты.` };
+        }
         if (selectedSpells.length !== spellLimits.spellsLimit) {
           return { valid: false, error: `Пожалуйста, выберите ровно ${spellLimits.spellsLimit} заклинаний 1-го уровня (выбрано: ${selectedSpells.length}).` };
+        }
+        const dupSpell = selectedSpells.find(s => alreadyGrantedSpellsSet.has(s.trim().toLowerCase()));
+        if (dupSpell) {
+          return { valid: false, error: `Заклинание «${dupSpell}» уже получено автоматически от подкласса или черты.` };
         }
       }
       return { valid: true };
@@ -1082,12 +1367,13 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     const intMod = finalAbilityScores.mods['ИНТ'];
     const wisMod = finalAbilityScores.mods['МДР'];
 
-    // Hill Dwarf gets +1 HP per level
+    // Hill Dwarf (+1), Draconic Sorcerer (+1), Tough feat (+2 at L1)
     const isHillDwarf = selectedSubraceId.includes('hill') || selectedSubrace?.name.toLowerCase().includes('холмов');
     const racialHpBonus = isHillDwarf ? 1 : 0;
     const isDraconicSorcerer = classChoicesConfig.needsDraconicAncestor;
     const draconicHpBonus = isDraconicSorcerer ? 1 : 0;
-    const hpMax = Math.max(1, classSkillConfig.hitDieSize + conMod + racialHpBonus + draconicHpBonus);
+    const toughHpBonus = isToughRacialFeat ? 2 : 0;
+    const hpMax = Math.max(1, classSkillConfig.hitDieSize + conMod + racialHpBonus + draconicHpBonus + toughHpBonus);
 
     // Armor and Shield detection (reacts dynamically to user-chosen starting equipment)
     let equippedArmor = '';
@@ -1098,24 +1384,7 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                     eqSource.includes('кожан') ? 'Кожаный доспех' : '';
     equippedShield = eqSource.includes('щит');
 
-    const featApp =
-      racialChoicesConfig?.needsFeat && selectedRacialFeat
-        ? buildFeatApplicationResult(
-            selectedRacialFeat,
-            selectedRacialFeatChoicesConfig,
-            racialFeatSelections
-          )
-        : null;
-
-    // Dynamic AC calculation based on actual ability modifiers, fighting style, and draconic ancestry
-    const hasDefenseFightingStyle =
-      (classChoicesConfig.needsFightingStyle && selectedFightingStyle === 'defense') ||
-      featApp?.fightingStyleId === 'defense';
-    const ac = calculateWizardAC(selectedClass.name, equippedArmor, equippedShield, dexMod, conMod, wisMod, {
-      hasDefenseFightingStyle,
-      isDraconicSorcerer,
-      raceName: selectedRace?.name,
-    });
+    const featApp = selectedRacialFeatApp;
 
     // Saving throws map
     const savingThrowProficiencies: Record<AbilityName, boolean> = {
@@ -1159,10 +1428,13 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     ]));
     const toolsList: string[] = Array.from(new Set([
       ...(selectedBackground.toolProficiencies || []),
-      ...(racialChoicesConfig?.needsTool && selectedRacialTool ? [selectedRacialTool] : []),
+      ...(racialChoicesConfig?.needsTool ? selectedRacialTools : []),
       ...(featApp?.tools || []),
     ]));
     const featExtraProfLines: string[] = [];
+    if (racialChoicesConfig?.needsWeaponProf && selectedRacialWeapons.length > 0) {
+      featExtraProfLines.push(`Оружие (раса): ${selectedRacialWeapons.join(', ')}`);
+    }
     if (featApp && featApp.weapons.length > 0) {
       featExtraProfLines.push(`Оружие (черта): ${featApp.weapons.join(', ')}`);
     }
@@ -1229,32 +1501,66 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
       );
     }
 
-    // Racial Cantrip trait (High Elf)
+    // Racial Cantrip trait (High Elf, Kobold MPMM, etc. — dynamic race/ability)
     if (racialChoicesConfig?.needsCantrip && selectedRacialCantrip) {
+      const cantripSource = selectedSubrace?.name || selectedRace?.name || 'Раса';
+      const cantripAbility =
+        racialChoicesConfig.cantripConfig?.abilityChoice && racialChoicesConfig.cantripConfig.abilityChoice.length > 0
+          ? selectedRacialSpellAbility
+          : 'ИНТ';
+      const cantripAbilityFull = ABILITY_FULL[cantripAbility] || cantripAbility;
       traitsList.push({
         id: 'race-cantrip',
-        name: `Заговор высшего эльфа: ${selectedRacialCantrip}`,
-        source: selectedSubrace?.name || 'Высший эльф',
-        summary: `Дополнительный заговор волшебника: ${selectedRacialCantrip} (базовая характеристика — Интеллект).`,
-        description: `Вы знаете один заговор из списка заклинаний волшебника на ваш выбор: ${selectedRacialCantrip}. Базовой характеристикой для его использования является Интеллект.`
+        name: `Расовый заговор (${cantripSource}): ${selectedRacialCantrip}`,
+        source: cantripSource,
+        summary: `Дополнительный расовый заговор: ${selectedRacialCantrip} (базовая характеристика — ${cantripAbilityFull}).`,
+        description: `Вы знаете дополнительный заговор от расы «${cantripSource}»: ${selectedRacialCantrip}. Базовой характеристикой для его использования является ${cantripAbilityFull}.`
       });
-      featureTextLines.push(`[Заговор высшего эльфа] ${selectedRacialCantrip} (ИНТ)`);
+      featureTextLines.push(`[Расовый заговор: ${cantripSource}] ${selectedRacialCantrip} (${cantripAbility})`);
     }
 
-    // Racial Dwarf Tool trait
-    if (racialChoicesConfig?.needsTool && selectedRacialTool) {
+    // Racial Tool trait(s) (Dwarf, Autognome, etc.)
+    if (racialChoicesConfig?.needsTool && selectedRacialTools.length > 0) {
+      const toolSource = selectedSubrace?.name || selectedRace?.name || 'Раса';
+      const toolsJoined = selectedRacialTools.join(', ');
       traitsList.push({
-        id: 'race-dwarf-tool',
-        name: `Владение инструментом: ${selectedRacialTool}`,
-        source: selectedRace?.name || 'Дворф',
-        summary: `Владение ремесленными инструментами (${selectedRacialTool}).`,
-        description: `Вы получаете владение ремесленными инструментами на ваш выбор: ${selectedRacialTool}.`
+        id: 'race-tool-proficiency',
+        name: `Владение инструментами: ${toolsJoined}`,
+        source: toolSource,
+        summary: `Владение инструментами (${toolsJoined}).`,
+        description: `Вы получаете владение инструментами на ваш выбор: ${toolsJoined}.`
       });
-      featureTextLines.push(`[Ремесленные инструменты дворфа] ${selectedRacialTool}`);
+      featureTextLines.push(`[Расовые инструменты: ${toolSource}] ${toolsJoined}`);
     }
 
-    // Class 1st level features
-    if (selectedClass.featuresAt1) {
+    // Racial Weapon proficiency trait(s)
+    if (racialChoicesConfig?.needsWeaponProf && selectedRacialWeapons.length > 0) {
+      const weapSource = selectedSubrace?.name || selectedRace?.name || 'Раса';
+      const weapsJoined = selectedRacialWeapons.join(', ');
+      traitsList.push({
+        id: 'race-weapon-proficiency',
+        name: `Владение оружием: ${weapsJoined}`,
+        source: weapSource,
+        summary: `Владение оружием (${weapsJoined}).`,
+        description: `Вы получаете владение выбранным оружием: ${weapsJoined}.`
+      });
+      featureTextLines.push(`[Расовое оружие: ${weapSource}] ${weapsJoined}`);
+    }
+
+    // Class 1st level features (full texts from CLASS_PROGRESSION instead of truncated featuresAt1)
+    const level1ClassFeatures = getClassFeaturesForLevel(selectedClass.name, 1);
+    if (level1ClassFeatures.length > 0) {
+      for (const f of level1ClassFeatures) {
+        traitsList.push({
+          id: `class-1-${f.name}`,
+          name: f.name,
+          source: `${selectedClass.name} (1 ур.)`,
+          summary: f.description.slice(0, 90) + (f.description.length > 90 ? '…' : ''),
+          description: f.description
+        });
+        featureTextLines.push(`[${selectedClass.name}] 1 ур. — ${f.name}: ${f.description}`);
+      }
+    } else if (selectedClass.featuresAt1) {
       traitsList.push({
         id: `class-${selectedClass.name}`,
         name: 'Классовые особенности 1-го уровня',
@@ -1342,6 +1648,21 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
       featureTextLines.push(`[Драконий предок] ${selectedSorcererDragonAncestry.color} (урон: ${selectedSorcererDragonAncestry.damageType}). Максимум хитов +1, базовый КД 13 + ЛОВ.`);
     }
 
+    // Sorcerer Divine Soul Affinity (Level 1)
+    if (classChoicesConfig.needsDivineAffinity && selectedDivineAffinity) {
+      const opt = DIVINE_AFFINITY_OPTIONS.find(o => o.id === selectedDivineAffinity);
+      if (opt) {
+        traitsList.push({
+          id: `divine-affinity-${opt.id}`,
+          name: `Божественное проявление: ${opt.name}`,
+          source: `Чародей (${selectedSubclass?.name || 'Божественная душа'})`,
+          summary: `Мировоззрение: ${opt.name}. Дополнительное заклинание: ${opt.spell}.`,
+          description: `Божественное проявление (${opt.name}): ${opt.description}`
+        });
+        featureTextLines.push(`[Божественное проявление] ${opt.name} — дополнительное заклинание: ${opt.spell}.`);
+      }
+    }
+
     // Warlock choices and features
     const isWarlockClass = selectedClass.name.toLowerCase().includes('колдун') || selectedClass.id === 'warlock';
     const isCelestialWarlock = isWarlockClass && (selectedSubclassId.includes('celestial') || (selectedSubclass?.name || '').toLowerCase().includes('небожитель'));
@@ -1421,13 +1742,13 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
         if (!opt) return;
         const placeholder = detectWeaponCategoryPlaceholder(opt);
         if (placeholder.needed) {
-          const w1Name = selectedCustomWeapons[`${idx}_0`] || getDefaultWeaponForCategory(placeholder.category, 0);
+          const w1Name = selectedCustomWeapons[`${idx}_${optIdx}_0`] || getDefaultWeaponForCategory(placeholder.category, 0);
           const w1 = findWeaponByName(w1Name);
           if (w1 && !startingWeaponsList.some(item => item.name === w1.name)) {
             startingWeaponsList.push(w1);
           }
           if (placeholder.count === 2) {
-            const w2Name = selectedCustomWeapons[`${idx}_1`] || getDefaultWeaponForCategory(placeholder.category, 1);
+            const w2Name = selectedCustomWeapons[`${idx}_${optIdx}_1`] || getDefaultWeaponForCategory(placeholder.category, 1);
             const w2 = findWeaponByName(w2Name);
             if (w2 && !startingWeaponsList.some(item => item.name === w2.name)) {
               startingWeaponsList.push(w2);
@@ -1510,25 +1831,40 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
       });
     }
 
-    // Spells structure: for wizard mark only intMod + 1 as prepared; for others all chosen are prepared
+    // Spells structure: user picks + L1 subclass auto-spells + Divine Soul affinity + feat spells (level 0 -> cantrips)
     const spellsByLevel: Record<number, SpellEntry[]> = {};
+    const autoGrantedCantrips: string[] = [];
+    const pushLeveledSpell = (name: string, level: number, prepared: boolean) => {
+      const clean = name.trim();
+      if (!clean) return;
+      if (level === 0) {
+        autoGrantedCantrips.push(clean);
+        return;
+      }
+      const existing = spellsByLevel[level] || [];
+      if (!existing.some(e => e.name.toLowerCase() === clean.toLowerCase())) {
+        spellsByLevel[level] = [...existing, { name: clean, prepared }];
+      }
+    };
+
     if (spellLimits.isCaster && selectedSpells.length > 0) {
       if (spellLimits.spellbookOnly) {
         const prepLimit = calcPreparedSpellsLimit('Волшебник', 1, intMod);
-        spellsByLevel[1] = selectedSpells.map((name, idx) => ({
-          name,
-          prepared: idx < prepLimit
-        }));
+        selectedSpells.forEach((name, idx) => pushLeveledSpell(name, 1, idx < prepLimit));
       } else {
-        spellsByLevel[1] = selectedSpells.map(name => ({ name, prepared: true }));
+        selectedSpells.forEach(name => pushLeveledSpell(name, 1, true));
       }
+    }
+    for (const as of level1AutoSpells) {
+      pushLeveledSpell(as.name, as.level, as.prepared);
+    }
+    if (classChoicesConfig.needsDivineAffinity && selectedDivineAffinity) {
+      const opt = DIVINE_AFFINITY_OPTIONS.find(o => o.id === selectedDivineAffinity);
+      if (opt?.spell) pushLeveledSpell(opt.spell, 1, true);
     }
     if (featApp && featApp.spells.length > 0) {
       for (const sp of featApp.spells) {
-        const existing = spellsByLevel[sp.level] || [];
-        if (!existing.some(e => e.name.toLowerCase() === sp.name.toLowerCase())) {
-          spellsByLevel[sp.level] = [...existing, { name: sp.name, prepared: sp.prepared }];
-        }
+        pushLeveledSpell(sp.name, sp.level, sp.prepared);
       }
     }
 
@@ -1580,7 +1916,7 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     if (classEquipmentSummary) {
       classEquipCandidates.push(...classEquipmentSummary.split(','));
     }
-    if (selectedClass.equipmentDefault) {
+    if (!selectedClass.startingEquipment && selectedClass.equipmentDefault) {
       classEquipCandidates.push(...selectedClass.equipmentDefault.split(','));
     }
 
@@ -1650,9 +1986,7 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
       bonds: bonds || selectedBackground.suggestedCharacteristics?.bonds[0] || '',
       flaws: flaws || selectedBackground.suggestedCharacteristics?.flaws[0] || '',
 
-      otherProficienciesLanguages: racialChoicesConfig?.needsTool && selectedRacialTool
-        ? (languagesText ? `${languagesText}, Владение инструментами: ${selectedRacialTool}` : `Владение инструментами: ${selectedRacialTool}`)
-        : languagesText,
+      otherProficienciesLanguages: languagesText,
       featuresTraits: featureTextLines.join('\n\n'),
       traitsList,
       equipment: equipmentText,
@@ -1679,13 +2013,27 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
       spellSlots: spellLimits.isCaster && spellLimits.spellSlotsAt1[1]
         ? { 1: { totalSlots: spellLimits.spellSlotsAt1[1], expendedSlots: 0 } }
         : {},
-      cantrips: Array.from(new Set([
-        ...(spellLimits.isCaster ? selectedCantrips : []),
-        ...(racialChoicesConfig?.needsCantrip && selectedRacialCantrip ? [selectedRacialCantrip] : []),
-        ...(isCelestialWarlock ? ['Свет', 'Священное пламя'] : []),
-        ...(isUndyingWarlock ? ['Уход за умирающим'] : []),
-        ...(featApp?.cantrips || [])
-      ])),
+      cantrips: (() => {
+        const seen = new Set<string>();
+        const list: string[] = [];
+        for (const c of [
+          ...(spellLimits.isCaster ? selectedCantrips : []),
+          ...(racialChoicesConfig?.needsCantrip && selectedRacialCantrip ? [selectedRacialCantrip] : []),
+          ...(isCelestialWarlock ? ['Свет', 'Священное пламя'] : []),
+          ...(isUndyingWarlock ? ['Уход за умирающим'] : []),
+          ...autoGrantedCantrips,
+          ...(featApp?.cantrips || [])
+        ]) {
+          const clean = c.trim();
+          if (!clean) continue;
+          const key = clean.toLowerCase();
+          if (!seen.has(key)) {
+            seen.add(key);
+            list.push(clean);
+          }
+        }
+        return list;
+      })(),
       spellsByLevel,
       levelHistory: []
     };
@@ -2643,32 +2991,131 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                         );
                       })()}
 
-                      {/* Racial Tool Choice */}
-                      {racialChoicesConfig?.needsTool && (
-                        <div
-                          className="p-3.5 rounded-lg space-y-2.5"
-                          style={{
-                            background: 'rgba(232, 211, 162, 0.3)',
-                            border: '1px solid rgba(201, 168, 76, 0.4)'
-                          }}
-                        >
-                          <div className="flex items-center justify-between">
-                            <label className="parchment-label text-xs font-bold block" style={{ color: '#3D2012' }}>
-                              ⚒️ Владение инструментами:
-                            </label>
-                            <span className="text-[11px] font-semibold text-[#4a7c3f]">✓ Выбрано: {selectedRacialTool}</span>
+                      {/* Racial Tool Choice (supports single or multiple tools, e.g. Autognome 2 artisan tools) */}
+                      {racialChoicesConfig?.needsTool && (() => {
+                        const toolCount = racialChoicesConfig.toolCount || 1;
+                        return (
+                          <div
+                            className="p-3.5 rounded-lg space-y-2.5"
+                            style={{
+                              background: 'rgba(232, 211, 162, 0.3)',
+                              border: '1px solid rgba(201, 168, 76, 0.4)'
+                            }}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="parchment-label text-xs font-bold block" style={{ color: '#3D2012' }}>
+                                ⚒️ Владение инструментами{toolCount > 1 ? ` (выберите ${toolCount})` : ''}:
+                              </label>
+                              <span className="text-[11px] font-semibold text-[#4a7c3f]">
+                                {toolCount > 1
+                                  ? `Выбрано: ${selectedRacialTools.length} / ${toolCount}`
+                                  : selectedRacialTools[0]
+                                    ? `✓ Выбрано: ${selectedRacialTools[0]}`
+                                    : 'Требуется выбор'}
+                              </span>
+                            </div>
+                            {toolCount > 1 || racialChoicesConfig.toolOptions.length <= 4 ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 max-h-44 overflow-y-auto pr-1">
+                                {racialChoicesConfig.toolOptions.map(tool => {
+                                  const isSel = selectedRacialTools.includes(tool);
+                                  const isDisabled = !isSel && toolCount > 1 && selectedRacialTools.length >= toolCount;
+                                  return (
+                                    <button
+                                      key={tool}
+                                      type="button"
+                                      disabled={isDisabled}
+                                      onClick={() => {
+                                        if (toolCount === 1) {
+                                          setSelectedRacialTools([tool]);
+                                        } else {
+                                          setSelectedRacialTools(prev =>
+                                            prev.includes(tool)
+                                              ? prev.filter(t => t !== tool)
+                                              : prev.length < toolCount
+                                                ? [...prev, tool]
+                                                : prev
+                                          );
+                                        }
+                                      }}
+                                      className={`p-2 rounded text-xs text-center transition-all ${
+                                        isDisabled
+                                          ? 'opacity-45 cursor-not-allowed'
+                                          : isSel
+                                            ? 'font-bold shadow-xs cursor-pointer'
+                                            : 'hover:bg-[rgba(201,168,76,0.15)] text-[#5C341F] cursor-pointer'
+                                      }`}
+                                      style={
+                                        isSel
+                                          ? { background: '#E8D3A2', border: '1px solid #C9A84C', color: '#3D2012' }
+                                          : { background: 'rgba(251, 240, 220, 0.6)', border: '1px solid rgba(139, 105, 20, 0.2)', color: '#5C341F' }
+                                      }
+                                    >
+                                      {isSel ? '✓ ' : ''}{tool}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <select
+                                value={selectedRacialTools[0] || ''}
+                                onChange={e => setSelectedRacialTools(e.target.value ? [e.target.value] : [])}
+                                className="parchment-select w-full text-xs py-1.5 px-2.5"
+                              >
+                                <option value="">-- Выберите инструмент --</option>
+                                {racialChoicesConfig.toolOptions.map(tool => (
+                                  <option key={tool} value={tool}>
+                                    {tool}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
                           </div>
-                          {racialChoicesConfig.toolOptions.length <= 4 ? (
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                              {racialChoicesConfig.toolOptions.map(tool => {
-                                const isSel = selectedRacialTool === tool;
+                        );
+                      })()}
+
+                      {/* Racial Weapon Proficiency Choice */}
+                      {racialChoicesConfig?.needsWeaponProf && (() => {
+                        const weaponCount = racialChoicesConfig.weaponProfConfig?.count || 1;
+                        return (
+                          <div
+                            className="p-3.5 rounded-lg space-y-2.5"
+                            style={{
+                              background: 'rgba(232, 211, 162, 0.3)',
+                              border: '1px solid rgba(201, 168, 76, 0.4)'
+                            }}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="parchment-label text-xs font-bold block" style={{ color: '#3D2012' }}>
+                                ⚔️ Владение оружием (выберите {weaponCount}):
+                              </label>
+                              <span className="text-[11px] font-semibold text-[#4a7c3f]">
+                                Выбрано: {selectedRacialWeapons.length} / {weaponCount}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 max-h-44 overflow-y-auto pr-1">
+                              {racialWeaponProfOptions.map(weapon => {
+                                const isSel = selectedRacialWeapons.includes(weapon);
+                                const isDisabled = !isSel && selectedRacialWeapons.length >= weaponCount;
                                 return (
                                   <button
-                                    key={tool}
+                                    key={weapon}
                                     type="button"
-                                    onClick={() => setSelectedRacialTool(tool)}
-                                    className={`p-2 rounded text-xs text-center cursor-pointer transition-all ${
-                                      isSel ? 'font-bold shadow-xs' : 'hover:bg-[rgba(201,168,76,0.15)] text-[#5C341F]'
+                                    disabled={isDisabled}
+                                    onClick={() =>
+                                      setSelectedRacialWeapons(prev =>
+                                        prev.includes(weapon)
+                                          ? prev.filter(w => w !== weapon)
+                                          : prev.length < weaponCount
+                                            ? [...prev, weapon]
+                                            : prev
+                                      )
+                                    }
+                                    className={`p-2 rounded text-xs text-center transition-all ${
+                                      isDisabled
+                                        ? 'opacity-45 cursor-not-allowed'
+                                        : isSel
+                                          ? 'font-bold shadow-xs cursor-pointer'
+                                          : 'hover:bg-[rgba(201,168,76,0.15)] text-[#5C341F] cursor-pointer'
                                     }`}
                                     style={
                                       isSel
@@ -2676,27 +3123,14 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                                         : { background: 'rgba(251, 240, 220, 0.6)', border: '1px solid rgba(139, 105, 20, 0.2)', color: '#5C341F' }
                                     }
                                   >
-                                    {isSel ? '✓ ' : ''}{tool}
+                                    {isSel ? '✓ ' : ''}{weapon}
                                   </button>
                                 );
                               })}
                             </div>
-                          ) : (
-                            <select
-                              value={selectedRacialTool}
-                              onChange={e => setSelectedRacialTool(e.target.value)}
-                              className="parchment-select w-full text-xs py-1.5 px-2.5"
-                            >
-                              <option value="">-- Выберите инструмент --</option>
-                              {racialChoicesConfig.toolOptions.map(tool => (
-                                <option key={tool} value={tool}>
-                                  {tool}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                        </div>
-                      )}
+                          </div>
+                        );
+                      })()}
 
                       {/* Size Choice (MPMM) */}
                       {racialChoicesConfig?.needsSizeChoice && (
@@ -3305,7 +3739,7 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                    {FIGHTING_STYLES.map(style => {
+                    {getFightingStylesForClass('fighter').map(style => {
                       const isSel = selectedFightingStyle === style.id;
                       return (
                         <button
@@ -3547,6 +3981,55 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                 </div>
               )}
 
+              {/* ── Sorcerer Divine Soul Affinity (Божественная душа) ── */}
+              {classChoicesConfig.needsDivineAffinity && (
+                <div
+                  className="p-4 rounded-lg space-y-3"
+                  style={{
+                    background: 'rgba(232, 211, 162, 0.35)',
+                    border: '1px solid rgba(201, 168, 76, 0.4)'
+                  }}
+                >
+                  <div className="border-b pb-2" style={{ borderColor: 'rgba(201, 168, 76, 0.3)' }}>
+                    <h4 className="text-sm font-bold text-[#3D2012] flex items-center gap-1.5">
+                      <span>✨</span>
+                      <span>Божественное проявление (Божественная душа):</span>
+                    </h4>
+                    <p className="text-[11px] text-[#8B6914]">
+                      Выберите источник вашей божественной магии — он дарует дополнительное заклинание 1-го круга и открывает доступ к списку заклинаний Жреца.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                    {DIVINE_AFFINITY_OPTIONS.map(opt => {
+                      const isSel = selectedDivineAffinity === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSelectedDivineAffinity(opt.id)}
+                          className={`p-2.5 rounded-lg text-left transition-all cursor-pointer flex flex-col justify-between gap-1 ${
+                            isSel ? 'shadow-md' : 'hover:bg-[rgba(201,168,76,0.18)]'
+                          }`}
+                          style={
+                            isSel
+                              ? { background: '#E8D3A2', border: '2px solid #5C341F', color: '#3D2012' }
+                              : { background: 'rgba(245, 230, 200, 0.75)', border: '1px solid rgba(139, 105, 20, 0.3)', color: '#4A2A18' }
+                          }
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-bold text-xs">{opt.name}</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-[#5C341F] text-[#FFE58F]">
+                              {opt.spell}
+                            </span>
+                          </div>
+                          <p className="text-[10px] opacity-90 leading-snug">{opt.description}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* ── Warlock Genie Kind (Джинн) ── */}
               {classChoicesConfig.needsGenieKind && (
                 <div
@@ -3680,7 +4163,7 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                                   {isSelected && placeholder.needed && (
                                     <div className="mt-1 pt-2 border-t border-[rgba(139,105,20,0.25)] space-y-2">
                                       {Array.from({ length: placeholder.count }).map((_, slotIdx) => {
-                                        const pickerKey = `${choiceIdx}_${slotIdx}`;
+                                        const pickerKey = `${choiceIdx}_${optIdx}_${slotIdx}`;
                                         const currentWeaponName = selectedCustomWeapons[pickerKey] || getDefaultWeaponForCategory(placeholder.category, slotIdx);
                                         const currentWeaponData = findWeaponByName(currentWeaponName);
                                         const isOpen = activeWeaponPickerKey === pickerKey;
@@ -3924,6 +4407,8 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                         const availableReplacements = ALL_SKILLS.filter(s =>
                           !finalRacialSkills.includes(s) &&
                           !selectedClassSkills.includes(s) &&
+                          !selectedBackground.skillProficiencies.includes(s) &&
+                          !selectedBackgroundSkills.includes(s) &&
                           s !== bgSkill &&
                           !otherReplacements.includes(s)
                         );
@@ -4629,14 +5114,16 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                         s.name.toLowerCase().includes(spellSearch.toLowerCase().trim()) ||
                         (s.nameEn && s.nameEn.toLowerCase().includes(spellSearch.toLowerCase().trim()))
                       ).map(s => {
+                        const isAutoGranted = alreadyGrantedCantripsSet.has(s.name.trim().toLowerCase());
                         const isSelected = selectedCantrips.includes(s.name);
                         const isMax = selectedCantrips.length >= spellLimits.cantripsLimit;
-                        const isDisabled = !isSelected && isMax;
+                        const isDisabled = isAutoGranted || (!isSelected && isMax);
 
                         return (
                           <div
                             key={s.name}
                             onClick={() => !isDisabled && handleToggleCantrip(s.name)}
+                            title={isAutoGranted ? 'Уже получено автоматически от расы, подкласса или черты' : undefined}
                             className={`p-2.5 rounded-md text-xs transition-all flex items-start justify-between gap-2 ${
                               isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:shadow-xs'
                             }`}
@@ -4699,14 +5186,16 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                         s.name.toLowerCase().includes(spellSearch.toLowerCase().trim()) ||
                         (s.nameEn && s.nameEn.toLowerCase().includes(spellSearch.toLowerCase().trim()))
                       ).map(s => {
+                        const isAutoGranted = alreadyGrantedSpellsSet.has(s.name.trim().toLowerCase());
                         const isSelected = selectedSpells.includes(s.name);
                         const isMax = selectedSpells.length >= spellLimits.spellsLimit;
-                        const isDisabled = !isSelected && isMax;
+                        const isDisabled = isAutoGranted || (!isSelected && isMax);
 
                         return (
                           <div
                             key={s.name}
                             onClick={() => !isDisabled && handleToggleSpell(s.name)}
+                            title={isAutoGranted ? 'Уже получено автоматически от подкласса или черты' : undefined}
                             className={`p-2.5 rounded-md text-xs transition-all flex items-start justify-between gap-2 ${
                               isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:shadow-xs'
                             }`}
@@ -4718,7 +5207,8 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                           >
                             <div className="flex-1">
                               <div className="font-semibold flex items-center gap-1.5">
-                                <span>{isSelected ? '✓ ' : '+ '}{s.name}</span>
+                                <span>{isAutoGranted ? '★ ' : isSelected ? '✓ ' : '+ '}{s.name}</span>
+                                {isAutoGranted && <span className="text-[10px] opacity-80">(авто)</span>}
                               </div>
                               <div className={`text-[10px] ${isSelected ? 'text-amber-200' : 'text-[#8B6914]'}`}>
                                 {s.school} · {s.castingTime} · {s.range}
@@ -4893,7 +5383,7 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                   <div className="p-2 rounded" style={{ background: 'rgba(139, 37, 0, 0.08)', border: '1px solid rgba(139, 37, 0, 0.2)' }}>
                     <div className="text-[10px] text-[#8B2500]">Макс. Хиты</div>
                     <div className="text-base font-bold text-[#8B2500]">
-                      {Math.max(1, classSkillConfig.hitDieSize + finalAbilityScores.mods['ТЕЛ'] + (selectedSubraceId.includes('hill') || selectedSubrace?.name.toLowerCase().includes('холмов') ? 1 : 0) + (classChoicesConfig.needsDraconicAncestor ? 1 : 0))}
+                      {Math.max(1, classSkillConfig.hitDieSize + finalAbilityScores.mods['ТЕЛ'] + (selectedSubraceId.includes('hill') || selectedSubrace?.name.toLowerCase().includes('холмов') ? 1 : 0) + (classChoicesConfig.needsDraconicAncestor ? 1 : 0) + (isToughRacialFeat ? 2 : 0))}
                     </div>
                   </div>
                   <div className="p-2 rounded" style={{ background: 'rgba(139, 105, 20, 0.08)', border: '1px solid rgba(139, 105, 20, 0.2)' }}>
@@ -4997,9 +5487,14 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                         <strong>Расовый заговор: </strong>{selectedRacialCantrip}
                       </div>
                     )}
-                    {racialChoicesConfig.needsTool && selectedRacialTool && (
+                    {racialChoicesConfig.needsTool && selectedRacialTools.length > 0 && (
                       <div className="text-[11px] text-[#3D2012]">
-                        <strong>Владение инструментом: </strong>{selectedRacialTool}
+                        <strong>Владение инструментами: </strong>{selectedRacialTools.join(', ')}
+                      </div>
+                    )}
+                    {racialChoicesConfig.needsWeaponProf && selectedRacialWeapons.length > 0 && (
+                      <div className="text-[11px] text-[#3D2012]">
+                        <strong>Владение оружием: </strong>{selectedRacialWeapons.join(', ')}
                       </div>
                     )}
                     {racialChoicesConfig.needsDragonColor && selectedDragonAncestry && (

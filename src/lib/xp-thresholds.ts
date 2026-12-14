@@ -10,7 +10,7 @@ export const XP_THRESHOLDS: readonly number[] = [
   195000, 225000, 265000, 305000, 355000,
 ];
 
-export const MAX_LEVEL = 20;
+export const MAX_LEVEL = 10;
 
 function safeLevel(level: unknown): number {
   const n = Math.floor(Number(level));

@@ -88,12 +88,13 @@ export interface LevelUpEntry {
   newProficienciesText: string;                       // text to append to otherProficienciesLanguages
   newEquipmentText: string;                           // text to append to equipment
 
-  // Warlock Choices
+  // Warlock & Class Option Choices
   pactBoon?: string;
   tomeCantrips?: string[];
   warlockInvocations?: string[];
   swappedOutInvocation?: string;
   swappedInInvocation?: string;
+  swappedOutTraits?: TraitItem[];
   mysticArcanumSpell?: string;
   fiendResilienceDamageType?: string;
   genieKind?: string;

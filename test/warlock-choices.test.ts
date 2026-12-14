@@ -13,11 +13,14 @@ import {
 } from '../src/data/compendium/warlock-choices';
 
 test('Warlock Invocations database', async (t) => {
-  await t.test('contains at least 47 official invocations', () => {
+  await t.test('contains all active invocations for levels 1-10', () => {
     assert.ok(
-      WARLOCK_INVOCATIONS.length >= 47,
-      `Expected at least 47 invocations, got ${WARLOCK_INVOCATIONS.length}`
+      WARLOCK_INVOCATIONS.length >= 40,
+      `Expected at least 40 active invocations (L1-10), got ${WARLOCK_INVOCATIONS.length}`
     );
+    for (const inv of WARLOCK_INVOCATIONS) {
+      assert.ok(inv.levelReq <= 10, `Active invocation ${inv.id} should have levelReq <= 10`);
+    }
   });
 
   await t.test('has unique IDs across all invocations', () => {
@@ -159,35 +162,9 @@ test('Warlock Invocations database', async (t) => {
     assert.equal(giftProtectors.pactReq, 'tome');
   });
 
-  await t.test('contains all mandatory Level 12+ invocations', () => {
-    const lifedrinker = WARLOCK_INVOCATIONS.find((i) => i.id === 'lifedrinker');
-    assert.ok(lifedrinker, 'Missing lifedrinker');
-    assert.equal(lifedrinker?.levelReq, 12);
-    assert.equal(lifedrinker?.pactReq, 'blade');
-
-    const bondTalisman = WARLOCK_INVOCATIONS.find((i) => i.id === 'bond-of-the-talisman');
-    assert.ok(bondTalisman, 'Missing bond-of-the-talisman');
-    assert.equal(bondTalisman?.levelReq, 12);
-    assert.equal(bondTalisman?.pactReq, 'talisman');
-  });
-
-  await t.test('contains all mandatory Level 15+ invocations', () => {
-    const requiredLvl15 = [
-      'chains-of-carceri',
-      'master-of-myriad-forms',
-      'shroud-of-shadow',
-      'visions-of-distant-realms',
-      'witch-sight'
-    ];
-
-    for (const id of requiredLvl15) {
-      const found = WARLOCK_INVOCATIONS.find((i) => i.id === id);
-      assert.ok(found, `Missing Level 15 invocation: ${id}`);
-      assert.equal(found?.levelReq, 15, `${id} should have levelReq 15`);
-    }
-
-    const chainsCarceri = WARLOCK_INVOCATIONS.find((i) => i.id === 'chains-of-carceri')!;
-    assert.equal(chainsCarceri.pactReq, 'chain');
+  await t.test('hides Level 12+ and Level 15+ invocations from active L1-10 exports', () => {
+    assert.strictEqual(WARLOCK_INVOCATIONS.find((i) => i.id === 'lifedrinker'), undefined);
+    assert.strictEqual(WARLOCK_INVOCATIONS.find((i) => i.id === 'chains-of-carceri'), undefined);
   });
 });
 
@@ -241,17 +218,11 @@ test('Genie Kinds database', async (t) => {
 });
 
 test('Mystic Arcanum Spells database', async (t) => {
-  await t.test('contains spells for circles 6, 7, 8, and 9', () => {
+  await t.test('hides 6th-9th circle spells in active L1-10 exports', () => {
     for (const circle of [6, 7, 8, 9]) {
       const spells = WARLOCK_MYSTIC_ARCANUM_SPELLS[circle];
-      assert.ok(Array.isArray(spells), `Arcanum spells for circle ${circle} must be an array`);
-      assert.ok(spells.length >= 4, `Arcanum spells for circle ${circle} should have at least 4 spells`);
+      assert.ok(!spells || spells.length === 0, `Arcanum circle ${circle} should be hidden in active L1-10 export`);
     }
-
-    assert.ok(WARLOCK_MYSTIC_ARCANUM_SPELLS[6].includes('Круг смерти'));
-    assert.ok(WARLOCK_MYSTIC_ARCANUM_SPELLS[7].includes('Перст смерти'));
-    assert.ok(WARLOCK_MYSTIC_ARCANUM_SPELLS[8].includes('Демиплан'));
-    assert.ok(WARLOCK_MYSTIC_ARCANUM_SPELLS[9].includes('Истинное превращение'));
   });
 });
 

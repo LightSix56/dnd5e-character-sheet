@@ -13,6 +13,7 @@ import type {
 } from '@/data/compendium/races';
 import { DND_COMPENDIUM_RACES } from '@/data/compendium/races';
 import type { CompendiumBackground } from '@/data/compendium/backgrounds';
+import { CLASS_OPTIONS } from 'dnd-shared/classes-core';
 
 // ── Fantasy Name Generator ──
 import { generateRaceFantasyName, type RaceFantasyNameGenResult } from '@/data/compendium/names-data';
@@ -571,46 +572,71 @@ export interface FightingStyleOption {
   name: string;
   nameEn: string;
   description: string;
+  classes?: string[];
+  source?: string;
 }
 
-export const FIGHTING_STYLES: FightingStyleOption[] = [
-  {
-    id: 'archery',
-    name: 'Стрельба',
-    nameEn: 'Archery',
-    description: 'Вы получаете бонус +2 к броскам атаки дальнобойным оружием.'
+const FIGHTING_STYLE_META: Record<string, { legacyId?: string; nameEn: string; fallbackDesc?: string }> = {
+  strelba: { legacyId: 'archery', nameEn: 'Archery' },
+  oborona: { legacyId: 'defense', nameEn: 'Defense' },
+  duelyant: { legacyId: 'dueling', nameEn: 'Dueling' },
+  'srazhenie-bolshim-oruzhiem': { legacyId: 'great-weapon', nameEn: 'Great Weapon Fighting' },
+  zaschita: { legacyId: 'protection', nameEn: 'Protection' },
+  'srazhenie-dvumya-oruzhiyami': { legacyId: 'two-weapon', nameEn: 'Two-Weapon Fighting' },
+  perehvat: {
+    nameEn: 'Interception',
+    fallbackDesc:
+      'Когда существо, которое вы можете видеть, попадает атакой по цели в пределах 5 футов от вас (но не по вам), вы можете реакцией уменьшить урон, получаемый целью, на 1к10 + ваш бонус мастерства (вплоть до 0 урона). Вы должны держать щит либо простое или воинское оружие.',
   },
-  {
-    id: 'defense',
-    name: 'Оборона',
-    nameEn: 'Defense',
-    description: 'Пока вы носите доспехи, вы получаете бонус +1 к КД.'
+  'prevoshodnaya-tehnika': {
+    nameEn: 'Superior Technique',
+    fallbackDesc:
+      'Вы изучаете один боевой приём на ваш выбор из списка архетипа воина «Мастер боевых искусств» и получаете одну кость превосходства к6 (восстанавливается в конце короткого или продолжительного отдыха).',
   },
-  {
-    id: 'dueling',
-    name: 'Дуэлянт',
-    nameEn: 'Dueling',
-    description: 'Когда вы держите рукопашное оружие в одной руке и не держите другого оружия, вы получаете бонус +2 к броскам урона этим оружием.'
+  'srazhenie-vslepuyu': {
+    nameEn: 'Blind Fighting',
+    fallbackDesc:
+      'Вы получаете слепое зрение в пределах 10 футов. В пределах этой дистанции вы видите всё, что не находится за полным укрытием, даже если ослеплены или находитесь в темноте, а также невидимых существ, если они не спрятались от вас.',
   },
-  {
-    id: 'great-weapon',
-    name: 'Бой большим оружием',
-    nameEn: 'Great Weapon Fighting',
-    description: 'Если у вас выпало 1 или 2 на кости урона двуручного или универсального оружия, вы можете перебросить кость.'
+  'srazhenie-golymi-rukami': {
+    nameEn: 'Unarmed Fighting',
+    fallbackDesc:
+      'Ваши безоружные удары наносят 1к6 + мод. Силы дробящего урона (1к8, если руки свободны от оружия и щита). В начале каждого своего хода вы можете нанести 1к4 дробящего урона одному существу, которое держите в захвате.',
   },
-  {
-    id: 'protection',
-    name: 'Защита',
-    nameEn: 'Protection',
-    description: 'Когда существо, которое вы видите, атакует цель, отличную от вас и находящуюся в пределах 5 футов, вы можете использовать реакцию со щитом, чтобы создать помеху атакующему.'
+  'srazhenie-metatelnym-oruzhiem': {
+    nameEn: 'Thrown Weapon Fighting',
+    fallbackDesc:
+      'Вы можете вытащить метательное оружие частью атаки. Когда вы попадаете дальнобойной атакой метательным оружием, вы получаете бонус +2 к броску урона.',
   },
-  {
-    id: 'two-weapon',
-    name: 'Оружие в обеих руках',
-    nameEn: 'Two-Weapon Fighting',
-    description: 'Если вы сражаетесь двумя оружиями, вы можете добавить модификатор характеристики к урону второй атаки.'
-  }
-];
+  'blagoslovennyy-voin': {
+    nameEn: 'Blessed Warrior',
+    fallbackDesc:
+      'Вы узнаёте два заговора из списка заклинаний жреца (считаются заклинаниями паладина, базовая характеристика — Харизма). При получении уровня паладина можно заменить один из них.',
+  },
+  'voin-druid': {
+    nameEn: 'Druidic Warrior',
+    fallbackDesc:
+      'Вы узнаёте два заговора из списка заклинаний друида (считаются заклинаниями следопыта, базовая характеристика — Мудрость). При получении уровня следопыта можно заменить один из них.',
+  },
+};
+
+export const FIGHTING_STYLES: FightingStyleOption[] = (CLASS_OPTIONS.fightingStyles || []).map(fs => {
+  const meta = FIGHTING_STYLE_META[fs.id];
+  const rawDesc = (fs.description || '').trim();
+  const isPlaceholderDesc = rawDesc.toLowerCase() === 'опциональный вариант боевого стиля';
+  return {
+    id: meta?.legacyId || fs.id,
+    name: fs.name,
+    nameEn: meta?.nameEn || fs.name,
+    description: (isPlaceholderDesc && meta?.fallbackDesc) ? meta.fallbackDesc : rawDesc,
+    classes: fs.classes ? [...fs.classes] : undefined,
+    source: fs.source,
+  };
+});
+
+export function getFightingStylesForClass(classKey: 'fighter' | 'paladin' | 'ranger'): FightingStyleOption[] {
+  return FIGHTING_STYLES.filter(fs => !fs.classes || fs.classes.includes(classKey));
+}
 
 export interface DragonAncestryOption {
   color: string;
@@ -843,7 +869,10 @@ export function getRacialChoicesConfig(
     cantripConfig = { class: 'wizard', count: 1 };
   }
   const needsCantrip = Boolean(cantripConfig);
-  const cantripClass = cantripConfig?.class || (isHighElf ? 'wizard' : undefined);
+  const cantripClass =
+    cantripConfig?.class ||
+    (cantripConfig as { classId?: MagicClass } | undefined)?.classId ||
+    (isHighElf ? 'wizard' : undefined);
 
   // Tools resolution (supports string 'dwarf_tools' | 'artisan' or object)
   let toolConfig: RaceToolChoiceConfig | undefined;
@@ -1008,6 +1037,7 @@ export interface ClassLevel1ChoicesConfig {
   needsFavoredEnemy: boolean;
   needsFavoredTerrain: boolean;
   needsDraconicAncestor: boolean;
+  needsDivineAffinity: boolean;
   needsWarlockPatron: boolean;
   needsGenieKind: boolean;
 }
@@ -1024,6 +1054,7 @@ export function getClassLevel1ChoicesConfig(
   const isRanger = normClass.includes('следопыт') || normClass.includes('ranger');
   const isSorcerer = normClass.includes('чародей') || normClass.includes('sorcerer');
   const isDraconicSorcerer = isSorcerer && (normSubclass.includes('draconic') || normSubclass.includes('дракон'));
+  const isDivineSorcerer = isSorcerer && (normSubclass.includes('божественн') || normSubclass.includes('divine'));
   const isWarlock = normClass.includes('колдун') || normClass.includes('warlock');
   const isGenieWarlock = isWarlock && (normSubclass.includes('genie') || normSubclass.includes('джинн') || normSubclass.includes('гений'));
 
@@ -1034,6 +1065,7 @@ export function getClassLevel1ChoicesConfig(
     needsFavoredEnemy: isRanger,
     needsFavoredTerrain: isRanger,
     needsDraconicAncestor: isDraconicSorcerer,
+    needsDivineAffinity: isDivineSorcerer,
     needsWarlockPatron: isWarlock,
     needsGenieKind: isGenieWarlock
   };
@@ -1094,6 +1126,8 @@ export function resolveBackgroundSkills(params: BackgroundSkillResolutionParams)
   const combinedRaw = [...fixedSkills, ...selectedChoices];
   const unresolvedOverlaps: string[] = [];
   const finalSkills: string[] = [];
+  const occupiedSkills = new Set<string>([...existingSkills, ...combinedRaw]);
+  const usedReplacements = new Set<string>();
 
   for (const s of combinedRaw) {
     const isOverlapping = existingSkills.includes(s);
@@ -1101,16 +1135,17 @@ export function resolveBackgroundSkills(params: BackgroundSkillResolutionParams)
       const rep = replacements[s];
       if (!rep) {
         unresolvedOverlaps.push(s);
-      } else if (existingSkills.includes(rep)) {
+      } else if (occupiedSkills.has(rep) || usedReplacements.has(rep)) {
         return {
           isValid: false,
-          error: `Заменяющий навык «${rep}» уже имеется у персонажа. Выберите другой навык.`,
+          error: `Заменяющий навык «${rep}» уже имеется у персонажа или используется предысторией. Выберите другой навык.`,
           finalSkills: [],
           unresolvedOverlaps: [s],
           fixedSkills,
           chosenSkills: selectedChoices
         };
       } else {
+        usedReplacements.add(rep);
         finalSkills.push(rep);
       }
     } else {

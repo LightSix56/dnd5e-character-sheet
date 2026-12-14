@@ -979,11 +979,18 @@ export const SignOutModal = React.memo(function SignOutModal({
 export interface ResetModalProps {
   onConfirm?: () => void;
   onCancel: () => void;
+  /** Свои тексты: окно используется для любой замены текущего листа (сброс, импорт, шаблон). */
+  title?: string;
+  message?: string;
+  confirmLabel?: string;
 }
 
 export const ResetModal = React.memo(function ResetModal({
   onConfirm,
   onCancel,
+  title = 'Очистить лист персонажа?',
+  message = 'Все введённые данные будут сброшены к начальным значениям 1-го уровня.',
+  confirmLabel = 'Сбросить',
 }: ResetModalProps) {
   useEscapeKey(onCancel);
   return (
@@ -996,10 +1003,10 @@ export const ResetModal = React.memo(function ResetModal({
           className="text-lg font-bold"
           style={{ color: '#3D2012', fontFamily: 'Georgia, serif' }}
         >
-          Очистить лист персонажа?
+          {title}
         </h3>
         <p className="text-xs" style={{ color: '#5C341F' }}>
-          Все введённые данные будут сброшены к начальным значениям 1-го уровня.
+          {message}
         </p>
         <div className="flex gap-3 justify-end pt-2">
           <button
@@ -1014,7 +1021,7 @@ export const ResetModal = React.memo(function ResetModal({
             onClick={onConfirm}
             className="parchment-btn text-xs px-4 py-2"
           >
-            Сбросить
+            {confirmLabel}
           </button>
         </div>
       </div>

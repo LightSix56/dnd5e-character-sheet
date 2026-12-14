@@ -193,6 +193,13 @@ export default function DnDCharacterSheet() {
   const [cloudCharacters, setCloudCharacters] = useState<any[]>([]);
   const [portraitUrl, setPortraitUrl] = useState<string | null>(initialPortrait);
   const [showSignOutModal, setShowSignOutModal] = useState(false);
+  // Подтверждение перед тем, как заменить текущий лист другим (сброс, импорт файла, шаблон).
+  const [pendingReplace, setPendingReplace] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    run: () => void;
+  } | null>(null);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showCreationWizard, setShowCreationWizard] = useState(false);
   const [showCreateChoiceModal, setShowCreateChoiceModal] = useState(false);
@@ -245,6 +252,7 @@ export default function DnDCharacterSheet() {
   // cloudAppliedRef — что последним пришло из облака: такая замена не считается локальной правкой.
   const latestLocalRef = React.useRef<{ char: CharacterData; portraitUrl: string | null }>({ char: initialChar, portraitUrl: initialPortrait });
   const cloudAppliedRef = React.useRef<{ char: CharacterData; portraitUrl: string | null } | null>(null);
+  const localSaveFailedRef = React.useRef(false);
 
   useEffect(() => {
     const previous = latestLocalRef.current;
@@ -253,7 +261,19 @@ export default function DnDCharacterSheet() {
 
     try {
       localStorage.setItem('dnd5e_character', JSON.stringify(char));
-    } catch { /* quota exceeded — ignore */ }
+      localSaveFailedRef.current = false;
+    } catch (err) {
+      // Память браузера заполнена или запрещена (приватный режим): правки останутся только на экране.
+      console.error('[Local Save Error]', err);
+      if (!localSaveFailedRef.current) {
+        localSaveFailedRef.current = true;
+        setToast({
+          title: 'Лист не сохраняется на устройстве',
+          description: 'Память браузера недоступна. Скачайте лист в JSON или войдите в аккаунт, чтобы не потерять правки.',
+        });
+        setTimeout(() => setToast(null), 8000);
+      }
+    }
     try {
       if (portraitUrl) localStorage.setItem('dnd5e_portrait', portraitUrl);
       else localStorage.removeItem('dnd5e_portrait');
@@ -589,6 +609,47 @@ export default function DnDCharacterSheet() {
     }, 400);
     return () => { if (cloudSaveTimerRef.current) clearTimeout(cloudSaveTimerRef.current); };
   }, [user, char, portraitUrl, saveToCloud, cloudSyncEpoch]);
+
+  // ── Повтор после неудачного автосохранения ──
+  // Без него после сетевого сбоя лист не уходил в облако, пока игрок не внесёт новую правку.
+  // Повторяем с нарастающей паузой (5, 10, 20, 40, 80 с) и сразу, когда вернулась сеть.
+  const retryAttemptRef = React.useRef(0);
+  const [retryTick, setRetryTick] = useState(0);
+  useEffect(() => {
+    if (cloudSaveStatus !== 'error') {
+      retryAttemptRef.current = 0;
+      return;
+    }
+    if (!user || retryAttemptRef.current >= 5) return;
+    const delay = 5000 * 2 ** retryAttemptRef.current;
+    const timer = setTimeout(async () => {
+      retryAttemptRef.current += 1;
+      const res = await saveToCloudRef.current?.();
+      // Успех сам переводит статус в 'saved'; при неудаче запускаем следующую попытку.
+      if (!res?.ok) setRetryTick(t => t + 1);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [user, cloudSaveStatus, retryTick]);
+
+  useEffect(() => {
+    const onOnline = () => {
+      retryAttemptRef.current = 0;
+      setRetryTick(t => t + 1);
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
+
+  // ── Закрытие вкладки, пока правки не дошли до облака ──
+  useEffect(() => {
+    if (!user || (cloudSaveStatus !== 'saving' && cloudSaveStatus !== 'error')) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [user, cloudSaveStatus]);
 
   useEffect(() => {
     // Rely solely on onAuthStateChange which fires INITIAL_SESSION synchronously from cookies.
@@ -1664,12 +1725,43 @@ export default function DnDCharacterSheet() {
     }
   }, [char, showToast]);
 
-  const handleLoadExample = useCallback((type: 'warrior' | 'wizard') => {
-    setChar(type === 'warrior' ? createExampleWarrior() : createExampleWizard());
-    showToast('Загружено', type === 'warrior' ? 'Воин 5 ур.' : 'Волшебник 5 ур.');
-  }, [showToast]);
+  // Заменить текущий лист другим можно только после подтверждения: у гостя копии нигде нет,
+  // а у вошедшего в аккаунт лист связан с облачной записью, которую автосохранение перезапишет.
+  // Пустой нетронутый лист терять нечего — спрашивать не нужно.
+  const confirmReplace = useCallback((
+    cfg: { title: string; message: string; confirmLabel?: string },
+    run: () => void,
+  ) => {
+    const current = latestLocalRef.current.char;
+    const untouched = JSON.stringify(current) === JSON.stringify(createDefaultCharacter());
+    if (untouched) {
+      run();
+      return;
+    }
+    setPendingReplace({ title: cfg.title, message: cfg.message, confirmLabel: cfg.confirmLabel ?? 'Заменить', run });
+  }, []);
 
-  const handleReset = useCallback(() => {
+  // Новый лист не должен перезаписывать облачную запись предыдущего героя.
+  const startFreshSheet = useCallback((next: CharacterData, portrait: string | null) => {
+    setChar(next);
+    setPortraitUrl(portrait);
+    unlinkCloudCharacter();
+    lastCloudSaveRef.current = '';
+    setCloudSaveStatus('idle');
+    setCloudSaveError(null);
+  }, [unlinkCloudCharacter]);
+
+  const handleLoadExample = useCallback((type: 'warrior' | 'wizard') => {
+    confirmReplace(
+      { title: 'Заменить текущий лист примером?', message: 'Текущий лист будет заменён готовым примером. Облачная копия текущего героя не изменится.' },
+      () => {
+        startFreshSheet(type === 'warrior' ? createExampleWarrior() : createExampleWizard(), null);
+        showToast('Загружено', type === 'warrior' ? 'Воин 5 ур.' : 'Волшебник 5 ур.');
+      },
+    );
+  }, [showToast, confirmReplace, startFreshSheet]);
+
+  const performReset = useCallback(() => {
     const defaultChar = createDefaultCharacter();
     setChar(defaultChar);
     setPortraitUrl(null);
@@ -1682,12 +1774,30 @@ export default function DnDCharacterSheet() {
     showToast('Сброшено', 'Данные очищены');
   }, [showToast, unlinkCloudCharacter]);
 
+  const handleReset = useCallback(() => {
+    confirmReplace(
+      {
+        title: 'Очистить лист персонажа?',
+        message: user
+          ? 'Лист будет сброшен к чистому 1-му уровню. Сохранённая в облаке копия героя останется в списке «Мои персонажи».'
+          : 'Лист будет сброшен к чистому 1-му уровню. Вы не вошли в аккаунт, поэтому вернуть его будет нельзя — сначала скачайте JSON, если он нужен.',
+        confirmLabel: 'Сбросить',
+      },
+      performReset,
+    );
+  }, [confirmReplace, performReset, user]);
+
   const handleApplyTemplate = useCallback((templateId: string) => {
     const template = CLASS_TEMPLATES.find(t => t.id === templateId);
-    setChar(applyClassTemplate(templateId));
     setShowTemplates(false);
-    showToast(`${template?.emoji || ''} ${template?.name || ''}`, 'Шаблон применён — 1 уровень');
-  }, [showToast]);
+    confirmReplace(
+      { title: 'Применить шаблон?', message: 'Текущий лист будет заменён шаблоном 1-го уровня. Облачная копия текущего героя не изменится.', confirmLabel: 'Применить' },
+      () => {
+        startFreshSheet(applyClassTemplate(templateId), null);
+        showToast(`${template?.emoji || ''} ${template?.name || ''}`, 'Шаблон применён — 1 уровень');
+      },
+    );
+  }, [showToast, confirmReplace, startFreshSheet]);
 
   const handleSelectClass = useCallback((cls: CompendiumClass, applyScores?: boolean) => {
     setShowClassModal(false);
@@ -1978,7 +2088,7 @@ export default function DnDCharacterSheet() {
 
   const deleteCloudCharacter = useCallback(async (id: string) => {
     if (id === 'local-active') {
-      handleReset();
+      performReset();
       setShowCloudSaves(false);
       showToast('Очищено', 'Локальный лист сброшен');
       return;
@@ -2004,7 +2114,7 @@ export default function DnDCharacterSheet() {
     } catch {
       showToast('Ошибка', 'Не удалось удалить');
     }
-  }, [handleReset, getAuthHeaders, showToast, unlinkCloudCharacter]);
+  }, [performReset, getAuthHeaders, showToast, unlinkCloudCharacter]);
 
   const handleShareCharacter = useCallback(async (targetChar: any) => {
     try {
@@ -2040,10 +2150,15 @@ export default function DnDCharacterSheet() {
   }, [showToast, getAuthHeaders]);
 
   const handleCreateNewCharacter = useCallback(() => {
-    handleReset();
-    setShowCloudSaves(false);
-    showToast('Новый герой', 'Создан новый пустой лист персонажа');
-  }, [handleReset, showToast]);
+    confirmReplace(
+      { title: 'Создать нового героя?', message: 'Текущий лист будет заменён пустым. Если он сохранён в облаке, его можно открыть в списке «Мои персонажи».', confirmLabel: 'Создать' },
+      () => {
+        performReset();
+        setShowCloudSaves(false);
+        showToast('Новый герой', 'Создан новый пустой лист персонажа');
+      },
+    );
+  }, [confirmReplace, performReset, showToast]);
 
   const handleWizardComplete = useCallback((newChar: CharacterData) => {
     setChar(newChar);
@@ -2061,11 +2176,16 @@ export default function DnDCharacterSheet() {
   }, [showToast, unlinkCloudCharacter]);
 
   const handleManualCreate = useCallback(() => {
-    handleReset();
     setShowCreateChoiceModal(false);
-    setActiveTab('page1');
-    showToast('Чистый лист готов', 'Создан новый пустой лист персонажа 1-го уровня для ручного заполнения.');
-  }, [handleReset, showToast]);
+    confirmReplace(
+      { title: 'Создать чистый лист?', message: 'Текущий лист будет заменён пустым. Если он сохранён в облаке, его можно открыть в списке «Мои персонажи».', confirmLabel: 'Создать' },
+      () => {
+        performReset();
+        setActiveTab('page1');
+        showToast('Чистый лист готов', 'Создан новый пустой лист персонажа 1-го уровня для ручного заполнения.');
+      },
+    );
+  }, [confirmReplace, performReset, showToast]);
 
   // ── Save / Load JSON ──
   const handleSaveJSON = useCallback(() => {
@@ -2100,8 +2220,17 @@ export default function DnDCharacterSheet() {
           const raw = JSON.parse(ev.target?.result as string);
           // Merge with defaults to ensure all fields exist (handles older/Partial JSON)
           const merged = normalizeCharacterData(raw);
-          setChar(merged);
-          showToast('Загружено', merged.name || 'Персонаж загружен из JSON');
+          confirmReplace(
+            {
+              title: 'Загрузить лист из файла?',
+              message: `«${merged.name || 'Персонаж'}» из файла заменит текущий лист. Облачная копия текущего героя не изменится: загруженный лист сохранится в облаке как отдельный.`,
+              confirmLabel: 'Загрузить',
+            },
+            () => {
+              startFreshSheet(merged, null);
+              showToast('Загружено', merged.name || 'Персонаж загружен из JSON');
+            },
+          );
         } catch {
           showToast('Ошибка', 'Не удалось прочитать JSON файл');
         }
@@ -2109,7 +2238,7 @@ export default function DnDCharacterSheet() {
       reader.readAsText(file);
     };
     input.click();
-  }, [showToast]);
+  }, [showToast, confirmReplace, startFreshSheet]);
 
   // ── Публичная ссылка для внешних приложений и Мастера (DM View) ──
   const handleShare = useCallback(() => {
@@ -2186,6 +2315,15 @@ export default function DnDCharacterSheet() {
           onShare={handleShareCharacter}
           onCreateNew={handleCreateNewCharacter}
           onClose={closeCloudSaves}
+        />
+      )}
+      {pendingReplace && (
+        <ResetModal
+          title={pendingReplace.title}
+          message={pendingReplace.message}
+          confirmLabel={pendingReplace.confirmLabel}
+          onConfirm={() => { const { run } = pendingReplace; setPendingReplace(null); run(); }}
+          onCancel={() => setPendingReplace(null)}
         />
       )}
       {showSignOutModal && <SignOutModal userEmail={user?.email} onConfirmSignOut={handleConfirmSignOut} onSwitchAccount={handleSwitchAccount} onCancel={closeSignOut} />}

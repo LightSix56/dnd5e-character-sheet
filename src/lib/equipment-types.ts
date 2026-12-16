@@ -107,6 +107,7 @@ export type ItemEffectType =
   | 'spellAttack'    // Шанс попадания / бонус к атаке заклинаниями (+1, +2)
   | 'spellDamage'    // Бонусный урон заклинаний (+1, +2, -1)
   | 'ability'        // Бонус к характеристике (+2 к Силе, -1 к Ловкости)
+  | 'abilityMin'     // Характеристика не ниже N, пока предмет надет (Пояс силы великана: СИЛ 21)
   | 'savingThrows'   // Бонус ко всем спасброскам (+1)
   | 'customTrait'    // Произвольное свойство от Мастера (текст + описание)
   | 'attackDamage';  // Обратная совместимость: бонус к атаке И урону
@@ -221,9 +222,12 @@ export function equipItem(
 
   updatedSlots[slot] = item;
 
-  // Save custom items into char.customItems so they persist when unequipped
+  // Свои предметы (даже без эффектов) запоминаем в customItems, чтобы после снятия они не пропали.
+  // Предметы каталога (id с «-preset-») сюда не попадают, даже если у них есть эффекты.
   const updatedCustomItems = char.customItems ? [...char.customItems] : [];
-  if (item.effects && item.effects.length > 0) {
+  const isCatalogPreset = typeof item.id === 'string' && item.id.includes('-preset-');
+  const hasEffects = Array.isArray(item.effects) && item.effects.length > 0;
+  if (!isCatalogPreset && (hasEffects || (typeof item.id === 'string' && item.id.startsWith('custom-')))) {
     const existingIndex = updatedCustomItems.findIndex(i => i.id === item.id);
     if (existingIndex >= 0) {
       updatedCustomItems[existingIndex] = item;

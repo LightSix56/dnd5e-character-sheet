@@ -36,19 +36,34 @@ export interface EquipmentSlotModalProps {
   onDeleteCustomItem?: (itemId: string) => void;
 }
 
+/** Эффект «характеристика не ниже N»; id проставляется при добавлении предмета в список. */
+/** Эффекты, которым нужно выбрать характеристику. */
+function hasAbilityTarget(type: ItemEffectType): boolean {
+  return type === 'ability' || type === 'abilityMin';
+}
+
+function abilityMinEffect(ability: ItemAbilityKey, value: number): ItemEffect {
+  return { id: '', type: 'abilityMin', targetAbility: ability, value };
+}
+
+const PROTECTION_EFFECTS: ItemEffect[] = [
+  { id: '', type: 'ac', value: 1 },
+  { id: '', type: 'savingThrows', value: 1 },
+];
+
 // Preset catalog for accessory and specialty slots
 const SLOT_PRESETS: Record<string, Partial<EquippedItem>[]> = {
   head: [
     { name: 'Шлем', description: 'Обычный стальной или кожаный шлем', weight: 3 },
     { name: 'Латный шлем', description: 'Тяжелый шлем с забралом', weight: 5 },
-    { name: 'Обруч интеллекта', description: 'Интеллект владельца становится 19, если он не был выше', rarity: 'Необычный' },
+    { name: 'Обруч интеллекта', description: 'Интеллект владельца становится 19, если он не был выше', rarity: 'Необычный', effects: [abilityMinEffect('ИНТ', 19)] },
     { name: 'Шляпа маскировки', description: 'Позволяет творить заклинание «Маскировка» по желанию', rarity: 'Необычный' },
     { name: 'Венец адаптации', description: 'Позволяет дышать под водой и в вакууме', rarity: 'Необычный' },
     { name: 'Очки ночного зрения', description: 'Даруют темное зрение на 60 фт.', rarity: 'Необычный' },
     { name: 'Капюшон следопыта', description: 'Маскировочный капюшон из плотной ткани', weight: 1 },
   ],
   neck: [
-    { name: 'Амулет здоровья', description: 'Телосложение владельца становится 19, если оно не было выше', rarity: 'Редкий' },
+    { name: 'Амулет здоровья', description: 'Телосложение владельца становится 19, если оно не было выше', rarity: 'Редкий', effects: [abilityMinEffect('ТЕЛ', 19)] },
     { name: 'Священный символ', description: 'Фокусировка для жрецов и паладинов', weight: 1 },
     { name: 'Медальон мыслей', description: 'Позволяет читать мысли окружающих (3 заряда)', rarity: 'Необычный' },
     { name: 'Ожерелье адаптации', description: 'Иммунитет к ядовитым газам и удушению', rarity: 'Необычный' },
@@ -56,14 +71,14 @@ const SLOT_PRESETS: Record<string, Partial<EquippedItem>[]> = {
     { name: 'Талисман чистых помыслов', description: 'Оберег от ментального подчинения и страха' },
   ],
   belt: [
-    { name: 'Пояс силы великана (Холмовой)', description: 'Сила владельца становится 21', rarity: 'Редкий' },
-    { name: 'Пояс силы великана (Каменный)', description: 'Сила владельца становится 23', rarity: 'Очень редкий' },
-    { name: 'Пояс карликовой стойкости', description: 'Дарует устойчивость к яду и +2 к Телосложению', rarity: 'Редкий' },
+    { name: 'Пояс силы великана (Холмовой)', description: 'Сила владельца становится 21', rarity: 'Редкий', effects: [abilityMinEffect('СИЛ', 21)] },
+    { name: 'Пояс силы великана (Каменный)', description: 'Сила владельца становится 23', rarity: 'Очень редкий', effects: [abilityMinEffect('СИЛ', 23)] },
+    { name: 'Пояс карликовой стойкости', description: 'Дарует устойчивость к яду и +2 к Телосложению', rarity: 'Редкий', effects: [{ id: '', type: 'ability', targetAbility: 'ТЕЛ', value: 2 }] },
     { name: 'Кожаный ремень с подсумками', description: 'Удобный пояс для крепления зелий и ножен', weight: 1 },
     { name: 'Шелковый кушак', description: 'Восточный пояс для ношения кинжалов и свитков' },
   ],
   ring1: [
-    { name: 'Кольцо защиты', bonusAC: 1, description: '+1 к Классу Доспеха и всем спасброскам', rarity: 'Редкий' },
+    { name: 'Кольцо защиты', description: '+1 к Классу Доспеха и всем спасброскам', rarity: 'Редкий', effects: PROTECTION_EFFECTS },
     { name: 'Кольцо свободного перемещения', description: 'Игнорирует труднопроходимую местность и паралич', rarity: 'Редкий' },
     { name: 'Кольцо хранения заклинаний', description: 'Позволяет хранить до 5 уровней заклинаний', rarity: 'Редкий' },
     { name: 'Кольцо сопротивления (Огонь)', description: 'Дарует сопротивление урону от огня', rarity: 'Редкий' },
@@ -71,7 +86,7 @@ const SLOT_PRESETS: Record<string, Partial<EquippedItem>[]> = {
     { name: 'Серебряное кольцо с печаткой', description: 'Фамильное дворянское кольцо' },
   ],
   ring2: [
-    { name: 'Кольцо защиты', bonusAC: 1, description: '+1 к Классу Доспеха и всем спасброскам', rarity: 'Редкий' },
+    { name: 'Кольцо защиты', description: '+1 к Классу Доспеха и всем спасброскам', rarity: 'Редкий', effects: PROTECTION_EFFECTS },
     { name: 'Кольцо свободного перемещения', description: 'Игнорирует труднопроходимую местность и паралич', rarity: 'Редкий' },
     { name: 'Кольцо уклонения', description: 'Позволяет автоматически преуспеть в спасброске Ловкости', rarity: 'Редкий' },
     { name: 'Кольцо перьевого падения', description: 'Автоматически активирует плавное падение', rarity: 'Редкий' },
@@ -79,11 +94,10 @@ const SLOT_PRESETS: Record<string, Partial<EquippedItem>[]> = {
     { name: 'Золотое витое кольцо', description: 'Украшение тонкой гномьей работы' },
   ],
   cloak: [
-    { name: 'Плащ защиты', bonusAC: 1, description: '+1 к Классу Доспеха и всем спасброскам', rarity: 'Необычный' },
+    { name: 'Плащ защиты', description: '+1 к Классу Доспеха и всем спасброскам', rarity: 'Необычный', effects: PROTECTION_EFFECTS },
     { name: 'Плащ эльфийского рода', description: 'Помеха на проверки обнаружения владельца', rarity: 'Необычный' },
     { name: 'Плащ перемещения', description: 'Атаки по владельцу совершаются с помехой', rarity: 'Редкий' },
     { name: 'Плащ невидимости', description: 'Дарует невидимость на 2 часа в день', rarity: 'Легендарный' },
-    { name: 'Мантия архимага', bonusAC: 3, description: '+3 к КД, преимущество на спасброски от магии', rarity: 'Легендарный' },
     { name: 'Теплый дорожный плащ', description: 'Защищает от холода, дождя и ветра', weight: 4 },
   ],
   quiver: [
@@ -93,7 +107,7 @@ const SLOT_PRESETS: Record<string, Partial<EquippedItem>[]> = {
     { name: 'Колчан Элонны', description: 'Магический колчан с 3 отделениями под стрелы, копья и луки', rarity: 'Редкий' },
   ],
   gloves: [
-    { name: 'Рукавицы силы огра', description: 'Сила владельца становится 19, если она не была выше', rarity: 'Необычный' },
+    { name: 'Рукавицы силы огра', description: 'Сила владельца становится 19, если она не была выше', rarity: 'Необычный', effects: [abilityMinEffect('СИЛ', 19)] },
     { name: 'Наручи защиты', bonusAC: 2, description: '+2 к КД (действует, если не носите доспех и щит)', rarity: 'Редкий' },
     { name: 'Наручи лучника', description: '+2 к урону дальнобойным оружием', rarity: 'Необычный' },
     { name: 'Перчатки ловкости вора', description: '+5 к проверкам Ловкости рук и вскрытия замков', rarity: 'Редкий' },
@@ -139,6 +153,7 @@ const EFFECT_TYPES: { id: ItemEffectType; label: string; placeholder: string }[]
   { id: 'spellDamage', label: 'Бонусный урон заклинаний (+X)', placeholder: '+1 или -1' },
   { id: 'savingThrows', label: 'Спасброски (ко всем)', placeholder: '+1 или -1' },
   { id: 'ability', label: 'Характеристика персонажа', placeholder: '+2 или -1' },
+  { id: 'abilityMin', label: 'Характеристика не ниже (как Пояс великана)', placeholder: '21' },
   { id: 'customTrait', label: 'Свойство / Умение (в лист)', placeholder: '1/день или +1' },
   { id: 'attackDamage', label: 'Атака и урон оружия (+X, комбо)', placeholder: '+1 или -1' },
 ];
@@ -170,6 +185,8 @@ function formatEffectBadge(eff: ItemEffect): string {
       return `${sign}${eff.value} ко всем спасам`;
     case 'ability':
       return `${eff.targetAbility || 'СИЛ'} ${sign}${eff.value}`;
+    case 'abilityMin':
+      return ` ≥ `;
     case 'customTrait':
       return `✦ ${eff.customName || eff.value || 'Особое свойство'}`;
     default:
@@ -218,7 +235,7 @@ export function EquipmentSlotModal({
       const next = [...prev];
       if (next[index]) {
         next[index] = { ...next[index], ...updates };
-        if (updates.type === 'ability' && !next[index].targetAbility) {
+        if (updates.type && hasAbilityTarget(updates.type) && !next[index].targetAbility) {
           next[index].targetAbility = 'СИЛ';
         }
       }
@@ -359,6 +376,7 @@ export function EquipmentSlotModal({
           description: p.description,
           rarity: p.rarity,
           weight: p.weight,
+          effects: p.effects?.map((e, effIdx) => ({ ...e, id: `-preset--eff-` })),
         });
       });
     }
@@ -725,6 +743,14 @@ export function EquipmentSlotModal({
                               +{item.bonusSpeed} фт.
                             </span>
                           )}
+                          {(item.effects || []).map((eff, effIdx) => (
+                            <span
+                              key={eff.id || effIdx}
+                              className="text-[11px] px-1.5 py-0.5 rounded bg-[#C9A84C]/25 text-[#3D2012] font-semibold"
+                            >
+                              {formatEffectBadge(eff)}
+                            </span>
+                          ))}
                           {item.twoHanded && (
                             <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-200/90 text-amber-900 font-semibold">
                               Двуручное
@@ -939,7 +965,7 @@ export function EquipmentSlotModal({
 
                         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
                           {/* Effect Type Select */}
-                          <div className={eff.type === 'ability' ? 'sm:col-span-4' : 'sm:col-span-5'}>
+                          <div className={hasAbilityTarget(eff.type) ? 'sm:col-span-4' : 'sm:col-span-5'}>
                             <label className="block text-[10px] font-semibold text-[#6B3A2A] mb-0.5">
                               Эффект:
                             </label>
@@ -950,7 +976,7 @@ export function EquipmentSlotModal({
                                 handleUpdateEffect(index, {
                                   type: newType,
                                   value: newType === 'customTrait' ? '' : 1,
-                                  targetAbility: newType === 'ability' ? 'СИЛ' : undefined,
+                                  targetAbility: hasAbilityTarget(newType) ? 'СИЛ' : undefined,
                                 });
                               }}
                               className="parchment-select w-full text-xs py-1 px-2 rounded"
@@ -964,7 +990,7 @@ export function EquipmentSlotModal({
                           </div>
 
                           {/* Specific sub-selector for Ability Score */}
-                          {eff.type === 'ability' && (
+                          {hasAbilityTarget(eff.type) && (
                             <div className="sm:col-span-3">
                               <label className="block text-[10px] font-semibold text-[#6B3A2A] mb-0.5">
                                 Характеристика:
@@ -1008,7 +1034,7 @@ export function EquipmentSlotModal({
                           {/* Value Input */}
                           <div
                             className={
-                              eff.type === 'ability'
+                              hasAbilityTarget(eff.type)
                                 ? 'sm:col-span-2'
                                 : eff.type === 'customTrait'
                                 ? 'sm:col-span-3'
@@ -1047,7 +1073,7 @@ export function EquipmentSlotModal({
                           {/* Description Input (Optional) */}
                           <div
                             className={
-                              eff.type === 'ability' ? 'sm:col-span-3' : 'sm:col-span-4'
+                              hasAbilityTarget(eff.type) ? 'sm:col-span-3' : 'sm:col-span-4'
                             }
                           >
                             <label className="block text-[10px] font-semibold text-[#6B3A2A] mb-0.5">

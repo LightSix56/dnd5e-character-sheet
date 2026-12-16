@@ -4,6 +4,7 @@ import React, { useState, useMemo, useCallback } from 'react';
 import {
   CharacterData,
   getAC,
+  getCalculatedAC,
   getEffectiveSpeed,
   getCarryingCapacity,
 } from '@/lib/dnd-types';
@@ -69,6 +70,9 @@ export function EquipmentPaperDoll({ char, onChange, onClose, onToggleMainHandGr
   const offHandReason = useMemo(() => getOffHandBlockedReason(char), [char]);
 
   const liveAC = useMemo(() => getAC(char), [char]);
+  // КД, вписанный в лист вручную, перекрывает расчёт: тогда надетые предметы на КД не влияют.
+  const manualAC = typeof char.armorClass === 'number' && char.armorClass > 0;
+  const calculatedAC = useMemo(() => getCalculatedAC(char), [char]);
   const liveSpeed = useMemo(() => getEffectiveSpeed(char), [char]);
   const capacity = useMemo(() => getCarryingCapacity(char), [char]);
 
@@ -307,6 +311,16 @@ export function EquipmentPaperDoll({ char, onChange, onClose, onToggleMainHandGr
             <span className="font-serif text-lg font-bold text-[#3D2012]">
               {liveAC}
             </span>
+            {manualAC && (
+              <button
+                type="button"
+                onClick={() => onChange({ ...char, armorClass: null })}
+                className="block text-[10px] text-[#8B2500] underline text-left leading-tight mt-0.5"
+                title="КД задан вручную, поэтому предметы на него не влияют. Нажмите, чтобы считать автоматически."
+              >
+                Задан вручную. Считать по предметам: {calculatedAC}
+              </button>
+            )}
           </div>
         </div>
 

@@ -353,6 +353,8 @@ export function normalizeAbilityName(ability: string): AbilityName {
 export function getTotalScore(char: CharacterData, ability: AbilityName | string): number {
   const norm = normalizeAbilityName(ability as string);
   let eqBonus = 0;
+  // «Характеристика не ниже N» (Пояс силы великана и т. п.): итог не опускается ниже самого большого N.
+  let eqMin = 0;
   if (char.equippedSlots) {
     for (const item of Object.values(char.equippedSlots)) {
       if (item && item.effects && Array.isArray(item.effects)) {
@@ -362,6 +364,11 @@ export function getTotalScore(char: CharacterData, ability: AbilityName | string
               eqBonus += Number(eff.value) || 0;
             }
           }
+          if (eff && eff.type === 'abilityMin' && eff.targetAbility) {
+            if (normalizeAbilityName(eff.targetAbility) === norm) {
+              eqMin = Math.max(eqMin, Number(eff.value) || 0);
+            }
+          }
         }
       }
     }
@@ -369,7 +376,7 @@ export function getTotalScore(char: CharacterData, ability: AbilityName | string
   const rawScore = (char.abilityScores as any)?.[ability] ?? (char.abilityScores as any)?.[norm] ?? 10;
   const rawBonus = (char.abilityBonuses as any)?.[ability] ?? (char.abilityBonuses as any)?.[norm] ?? 0;
   const rawAsi = (char.asiBonuses as any)?.[ability] ?? (char.asiBonuses as any)?.[norm] ?? 0;
-  return rawScore + rawBonus + rawAsi + eqBonus;
+  return Math.max(rawScore + rawBonus + rawAsi + eqBonus, eqMin);
 }
 
 export function getModifier(char: CharacterData, ability: AbilityName): number {
@@ -721,6 +728,7 @@ export const ARMOR_AC_MAP: Record<string, { baseAC: number; type: 'light' | 'med
   'Кольчуга': { baseAC: 16, type: 'heavy' },
   'Наборный доспех': { baseAC: 17, type: 'heavy' },
   'Латы': { baseAC: 18, type: 'heavy' },
+  'Мантия архимага': { baseAC: 15, type: 'light' },
   'Щит': { baseAC: 2, type: 'shield' },
   'Padded Armor': { baseAC: 11, type: 'light' },
   'Leather Armor': { baseAC: 11, type: 'light' },
@@ -745,6 +753,22 @@ export interface ArmorModeOption {
   category: 'unarmored' | 'light' | 'medium' | 'heavy';
 }
 
+type ArmorStats = { baseAC: number; type: 'light' | 'medium' | 'heavy' | 'shield'; maxDex?: number };
+
+/**
+ * Доспех по названию. Кроме точного совпадения понимает магический вариант с суффиксом
+ * «+N» («Кольчуга +1»): основа берётся у обычного доспеха, N идёт бонусом к КД.
+ */
+export function resolveArmorByName(name: string): { armor: ArmorStats; magicBonus: number } | null {
+  const exact = ARMOR_AC_MAP[name];
+  if (exact) return { armor: exact, magicBonus: 0 };
+  const m = name.match(/^(.+?)\s*\+\s*(\d+)$/);
+  if (!m) return null;
+  const base = ARMOR_AC_MAP[m[1].trim()];
+  if (!base || base.type === 'shield') return null;
+  return { armor: base, magicBonus: Number(m[2]) };
+}
+
 export function getCalculatedAC(char: CharacterData): number {
   const dexMod = getModifier(char, 'ЛОВ');
   const conMod = getModifier(char, 'ТЕЛ');
@@ -763,6 +787,10 @@ export function getCalculatedAC(char: CharacterData): number {
       }
       if (slotId !== 'armor' && slotId !== 'offHand' && typeof item.bonusAC === 'number') {
         accessoryAcBonus += item.bonusAC;
+      }
+      // Щит всегда даёт базовые +2 (через equippedShield); магический («Щит +1», bonusAC 3) добавляет разницу.
+      if (slotId === 'offHand' && item.isShield && typeof item.bonusAC === 'number' && item.bonusAC > 2) {
+        accessoryAcBonus += item.bonusAC - 2;
       }
     }
   }
@@ -790,8 +818,9 @@ export function getCalculatedAC(char: CharacterData): number {
   const equipped = (char.equippedArmor || '').trim();
 
   // If a standard armor from ARMOR_AC_MAP is worn
-  if (equipped && ARMOR_AC_MAP[equipped]) {
-    const armor = ARMOR_AC_MAP[equipped];
+  const resolvedArmor = equipped ? resolveArmorByName(equipped) : null;
+  if (resolvedArmor) {
+    const armor = resolvedArmor.armor;
     const shieldBonus = char.equippedShield ? 2 : 0;
     let base = armor.baseAC;
     if (armor.type === 'light') {
@@ -800,6 +829,10 @@ export function getCalculatedAC(char: CharacterData): number {
       base += Math.min(armor.maxDex ?? 2, Math.max(0, dexMod));
     }
     let total = base + shieldBonus + warforgedBonus;
+    // «+N» из названия считаем, только если игрок не задал тот же бонус эффектом предмета (иначе он удвоится).
+    const armorItem = char.equippedSlots?.armor;
+    const armorHasAcEffect = Boolean(armorItem?.effects?.some(e => e && e.type === 'ac'));
+    if (!armorHasAcEffect) total += resolvedArmor.magicBonus;
     if (hasDefenseStyle) {
       total += 1;
     }

@@ -170,31 +170,69 @@ export function isSpellAllowedForCharacter(char: CharacterData, spell: DndSpell 
 
   // 4. Check Feat sources (Magic Initiate, Fey Touched, Shadow Touched, Ritual Caster)
   const traits = char.traitsList || [];
-  const traitNames = traits.map(t => t.name.toLowerCase());
+  const traitNames = traits.map(t => `${t.id || ''} ${t.name || ''}`.toLowerCase().replace(/ё/g, 'е'));
 
-  // Fey Touched (Туманный шаг + 1st level Divination/Enchantment)
-  if (traitNames.some(t => t.includes('фейский') || t.includes('fey touched'))) {
-    if (spellObj.name.toLowerCase() === 'туманный шаг' || (spellObj.level === 1 && (spellObj.school === 'Прорицание' || spellObj.school === 'Очарование'))) {
-      return { allowed: true, source: 'feat', sourceLabel: 'Черта: Фейский коснувшийся' };
+  // Fey Touched (Затронутый феями / Прикосновение фей: Туманный шаг + 1st level Divination/Enchantment)
+  if (
+    traitNames.some(
+      t =>
+        t.includes('затронутый феями') ||
+        t.includes('прикосновение фей') ||
+        t.includes('фейский') ||
+        t.includes('fey touched') ||
+        t.includes('fey-touched')
+    )
+  ) {
+    if (
+      spellObj.name.toLowerCase() === 'туманный шаг' ||
+      (spellObj.level === 1 && (spellObj.school === 'Прорицание' || spellObj.school === 'Очарование'))
+    ) {
+      return { allowed: true, source: 'feat', sourceLabel: 'Черта: Затронутый феями' };
     }
   }
 
-  // Shadow Touched (Невидимость + 1st level Illusion/Necromancy)
-  if (traitNames.some(t => t.includes('теневой') || t.includes('shadow touched'))) {
-    if (spellObj.name.toLowerCase() === 'невидимость' || (spellObj.level === 1 && (spellObj.school === 'Иллюзия' || spellObj.school === 'Некромантия'))) {
-      return { allowed: true, source: 'feat', sourceLabel: 'Черта: Теневой коснувшийся' };
+  // Shadow Touched (Затронутый тенью / Прикосновение теней: Невидимость + 1st level Illusion/Necromancy)
+  if (
+    traitNames.some(
+      t =>
+        t.includes('затронутый тенью') ||
+        t.includes('прикосновение теней') ||
+        t.includes('теневой') ||
+        t.includes('shadow touched') ||
+        t.includes('shadow-touched')
+    )
+  ) {
+    if (
+      spellObj.name.toLowerCase() === 'невидимость' ||
+      (spellObj.level === 1 && (spellObj.school === 'Иллюзия' || spellObj.school === 'Некромантия'))
+    ) {
+      return { allowed: true, source: 'feat', sourceLabel: 'Черта: Затронутый тенью' };
     }
   }
 
-  // Magic Initiate (Посвященный в магию: cantrips & 1st level spells of any class)
-  if (traitNames.some(t => t.includes('посвященный в магию') || t.includes('magic initiate'))) {
+  // Magic Initiate (Посвящённый в магию: cantrips & 1st level spells of any class)
+  if (
+    traitNames.some(
+      t =>
+        t.includes('посвященный в магию') ||
+        t.includes('magic initiate') ||
+        t.includes('magic-initiate')
+    )
+  ) {
     if (spellObj.level <= 1) {
-      return { allowed: true, source: 'feat', sourceLabel: 'Черта: Посвященный в магию' };
+      return { allowed: true, source: 'feat', sourceLabel: 'Черта: Посвящённый в магию' };
     }
   }
 
   // Ritual Caster (Ритуальный заклинатель: ritual spells)
-  if (traitNames.some(t => t.includes('ритуальный') || t.includes('ritual caster'))) {
+  if (
+    traitNames.some(
+      t =>
+        t.includes('ритуальный') ||
+        t.includes('ritual caster') ||
+        t.includes('ritual-caster')
+    )
+  ) {
     if (spellObj.ritual) {
       return { allowed: true, source: 'feat', sourceLabel: 'Черта: Ритуальный заклинатель' };
     }
@@ -243,7 +281,7 @@ export function getMaxAvailableSpellSlotLevel(char: CharacterData, customLevel?:
   const effectiveClass = char.className || char.spellcastingClass || '';
   const level = customLevel || char.level || 1;
   if (effectiveClass) {
-    const classSlots = getSpellSlotsForClassLevel(effectiveClass, level);
+    const classSlots = getSpellSlotsForClassLevel(effectiveClass, level, char.subclass);
     if (classSlots) {
       for (const [lvlStr, count] of Object.entries(classSlots)) {
         if (count > 0) {

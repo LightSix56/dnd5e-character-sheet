@@ -20,6 +20,7 @@ import {
   getSkillBonus,
   getInitiative,
   getPassivePerception,
+  getEffectiveSpeed,
 } from '@/lib/dnd-types';
 import {
   CalcBadge,
@@ -567,7 +568,21 @@ export const MainSheetPage = React.memo(function MainSheetPage({
                 </div>
               </div>
               <div className="space-y-1"><label className="parchment-label text-xs">Инициатива</label><div className="flex items-center gap-1"><RollBadge value={formatModifier(getInitiative(char))} label="Инициатива" modifier={getInitiative(char)} onRoll={handleRoll} /><input type="number" value={char.initiativeOverride ?? ''} onChange={e => update('initiativeOverride', e.target.value === '' ? null : Number(e.target.value))} placeholder="Авто" className={inputClass + " flex-1"} /></div></div>
-              <div className="space-y-1"><label className="parchment-label text-xs">Скорость</label><input type="number" value={char.speed} onChange={e => update('speed', Number(e.target.value) || 30)} className={inputClass} /></div>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="parchment-label text-xs">Скорость</label>
+                  {getEffectiveSpeed(char) !== (char.speed || 30) && (
+                    <span
+                      className="text-[10px] font-bold px-1.5 py-0.2 rounded"
+                      style={{ background: 'rgba(201, 168, 76, 0.28)', color: '#5C341F', border: '1px solid #C9A84C' }}
+                      title={`Итоговая скорость с учётом бонусов экипировки, класса, черт и истощения (база: ${char.speed || 30} фт.)`}
+                    >
+                      Итого: {getEffectiveSpeed(char)} фт.
+                    </span>
+                  )}
+                </div>
+                <input type="number" value={char.speed} onChange={e => update('speed', Number(e.target.value) || 30)} className={inputClass} />
+              </div>
             </div>
             {/* Defense & Armor Display (Managed in Equipment) */}
             <div className="p-2.5 rounded space-y-1.5" style={{ background: 'rgba(232, 211, 162, 0.35)', border: '1px solid rgba(201, 168, 76, 0.4)' }}>

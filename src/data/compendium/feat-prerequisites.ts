@@ -109,11 +109,19 @@ export function checkFeatPrerequisites(
     let canCast = context.canCastSpells;
     if (canCast === undefined && context.className) {
       const cls = context.className.toLowerCase();
-      const casterClasses = [
-        'волшебник', 'чародей', 'колдун', 'жрец', 'друид', 'бард', 'паладин', 'следопыт', 'изобретатель',
-        'wizard', 'sorcerer', 'warlock', 'cleric', 'druid', 'bard', 'paladin', 'ranger', 'artificer'
+      const charLevel = context.level ?? 1;
+      const lvl1Casters = [
+        'волшебник', 'чародей', 'колдун', 'жрец', 'друид', 'бард', 'изобретатель',
+        'wizard', 'sorcerer', 'warlock', 'cleric', 'druid', 'bard', 'artificer'
       ];
-      canCast = casterClasses.some(c => cls.includes(c));
+      const lvl2Casters = ['паладин', 'следопыт', 'paladin', 'ranger'];
+      if (lvl1Casters.some(c => cls.includes(c))) {
+        canCast = true;
+      } else if (lvl2Casters.some(c => cls.includes(c))) {
+        canCast = charLevel >= 2;
+      } else {
+        canCast = false;
+      }
     }
 
     if (canCast === false) {

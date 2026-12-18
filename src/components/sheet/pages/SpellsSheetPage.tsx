@@ -9,6 +9,7 @@ import {
   getSpellAttackBonus,
   getSpellDamageBonus,
   getSpellAbilityMod,
+  getPreparedSpellsLimit,
   SpellEntry,
 } from '@/lib/dnd-types';
 import {
@@ -99,11 +100,24 @@ export const SpellsSheetPage = React.memo(function SpellsSheetPage({
 
   const calculatedMaxSlot = useMemo(() => getMaxAvailableSpellSlotLevel(char), [char]);
   const maxAvailableSlot = maxAvailableSlotProp !== undefined ? maxAvailableSlotProp : calculatedMaxSlot;
+  const preparedLimit = useMemo(() => getPreparedSpellsLimit(char), [char]);
+  const preparedCount = useMemo(() => {
+    let count = 0;
+    if (char.spellsByLevel) {
+      for (const [lvlStr, list] of Object.entries(char.spellsByLevel)) {
+        if (Number(lvlStr) >= 1 && Array.isArray(list)) {
+          count += list.filter((s) => s.prepared && s.name.trim()).length;
+        }
+      }
+    }
+    return count;
+  }, [char.spellsByLevel]);
 
   const internalAutocompleteItems = useMemo<AutocompleteItem[]>(() => {
     return DND_SPELLS.map((s) => {
       const check = isSpellAllowedForCharacter(char, s);
-      const slotAllowed = s.level === 0 || s.level <= maxAvailableSlot;
+      const isInnateOrFeat = check.allowed && (check.source === 'race' || check.source === 'feat');
+      const slotAllowed = s.level === 0 || s.level <= maxAvailableSlot || isInnateOrFeat;
       return { spell: s, check, slotAllowed };
     })
       .filter(({ check, slotAllowed }) => {
@@ -134,8 +148,12 @@ export const SpellsSheetPage = React.memo(function SpellsSheetPage({
 
       const matchedSpell = spell || findSpellByName(spellName);
       const level = matchedSpell ? matchedSpell.level : 0;
+      const spellCheck = matchedSpell ? isSpellAllowedForCharacter(char, matchedSpell) : null;
+      const isInnateOrFeat = Boolean(
+        spellCheck?.allowed && (spellCheck.source === 'race' || spellCheck.source === 'feat')
+      );
 
-      if (level > 0) {
+      if (level > 0 && !isInnateOrFeat) {
         if (level > maxAvailableSlot) {
           showToast(
             'Недоступный круг ячеек',
@@ -214,28 +232,52 @@ export const SpellsSheetPage = React.memo(function SpellsSheetPage({
             </div>
           </div>
           {char.spellcastingAbility && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="space-y-1">
-                <label className="parchment-label">Сл. спасения</label>
-                <CalcBadge value={getSpellSaveDC(char)} />
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="space-y-1">
+                  <label className="parchment-label">Сл. спасения</label>
+                  <CalcBadge value={getSpellSaveDC(char)} />
+                </div>
+                <div className="space-y-1">
+                  <label className="parchment-label">Бонус атаки</label>
+                  <RollBadge
+                    value={formatModifier(getSpellAttackBonus(char))}
+                    label="Атака заклинанием"
+                    modifier={getSpellAttackBonus(char)}
+                    onRoll={handleRoll}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="parchment-label">Мод. хар-ки</label>
+                  <CalcBadge value={formatModifier(getSpellAbilityMod(char))} />
+                </div>
+                <div className="space-y-1">
+                  <label className="parchment-label">Бонус урона</label>
+                  <CalcBadge value={formatModifier(getSpellDamageBonus(char))} />
+                </div>
               </div>
-              <div className="space-y-1">
-                <label className="parchment-label">Бонус атаки</label>
-                <RollBadge
-                  value={formatModifier(getSpellAttackBonus(char))}
-                  label="Атака заклинанием"
-                  modifier={getSpellAttackBonus(char)}
-                  onRoll={handleRoll}
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="parchment-label">Мод. хар-ки</label>
-                <CalcBadge value={formatModifier(getSpellAbilityMod(char))} />
-              </div>
-              <div className="space-y-1">
-                <label className="parchment-label">Бонус урона</label>
-                <CalcBadge value={formatModifier(getSpellDamageBonus(char))} />
-              </div>
+              {preparedLimit !== null && (
+                <div
+                  className="flex items-center justify-between px-2.5 py-1.5 rounded text-xs"
+                  style={{
+                    background:
+                      preparedCount > preparedLimit
+                        ? 'rgba(217, 83, 79, 0.14)'
+                        : 'rgba(201, 168, 76, 0.15)',
+                    border:
+                      preparedCount > preparedLimit
+                        ? '1px solid rgba(217, 83, 79, 0.4)'
+                        : '1px solid rgba(201, 168, 76, 0.35)',
+                    color: preparedCount > preparedLimit ? '#8B2500' : '#5C341F',
+                  }}
+                  title="Лимит подготовленных заклинаний по PHB 2014 (без учёта всегда подготовленных заклинаний домена/клятвы/круга)"
+                >
+                  <span className="font-semibold">Подготовлено заклинаний (баз. лимит):</span>
+                  <span className="font-bold font-mono">
+                    {preparedCount} / {preparedLimit}
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </div>

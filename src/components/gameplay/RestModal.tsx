@@ -65,6 +65,18 @@ export function RestModal({ char, onApplyRest, onClose }: RestModalProps) {
   const diceToRecoverOnLongRest = Math.max(1, Math.floor(totalHitDice / 2));
   const newSpentAfterLongRest = Math.max(0, initiallySpentDice - diceToRecoverOnLongRest);
 
+  const currentExhaustionLevel = useMemo(() => {
+    const conds = Array.isArray(char.conditions) ? char.conditions : [];
+    for (const c of conds) {
+      if (c === 'exhaustion') return 1;
+      if (c.startsWith('exhaustion:')) {
+        const n = parseInt(c.split(':')[1], 10);
+        if (!isNaN(n) && n > 0) return Math.min(6, n);
+      }
+    }
+    return 0;
+  }, [char.conditions]);
+
   // Spend one hit die
   const handleRollHitDie = useCallback(() => {
     if (availableDice <= 0 || projectedHP >= maxHP) return;
@@ -117,14 +129,20 @@ export function RestModal({ char, onApplyRest, onClose }: RestModalProps) {
   const handleFinishLongRest = useCallback(() => {
     const updated = applyLongRest(char);
     const recoveredCount = Math.min(initiallySpentDice, diceToRecoverOnLongRest);
+    const exhaustMsg =
+      currentExhaustionLevel > 1
+        ? ` · Истощение: ур. ${currentExhaustionLevel} ➔ ${currentExhaustionLevel - 1}`
+        : currentExhaustionLevel === 1
+          ? ' · Истощение снято'
+          : '';
 
     onApplyRest(
       updated,
       'Продолжительный отдых завершён',
-      `HP полностью восстановлены (${maxHP}/${maxHP}) · Восстановлено костей: ${recoveredCount} · Ячейки обновлены`
+      `HP полностью восстановлены (${maxHP}/${maxHP}) · Восстановлено костей: ${recoveredCount} · Ячейки обновлены${exhaustMsg}`
     );
     onClose();
-  }, [char, initiallySpentDice, diceToRecoverOnLongRest, maxHP, onApplyRest, onClose]);
+  }, [char, initiallySpentDice, diceToRecoverOnLongRest, maxHP, currentExhaustionLevel, onApplyRest, onClose]);
 
   return (
     <div
@@ -399,6 +417,19 @@ export function RestModal({ char, onApplyRest, onClose }: RestModalProps) {
                     Полное восстановление всех кругов
                   </span>
                 </div>
+
+                {currentExhaustionLevel > 0 && (
+                  <div className="flex items-center justify-between pt-2 border-t border-[#C9A84C]/30">
+                    <span className="font-medium flex items-center gap-1.5">
+                      <span>Истощение:</span>
+                    </span>
+                    <span className="font-bold text-emerald-800">
+                      {currentExhaustionLevel > 1
+                        ? `ур. ${currentExhaustionLevel} ➔ ур. ${currentExhaustionLevel - 1} (−1)`
+                        : 'ур. 1 ➔ снято'}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           )}

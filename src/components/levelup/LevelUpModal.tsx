@@ -116,11 +116,17 @@ export const LevelUpModal = React.memo(function LevelUpModal({
   );
 
   // Tough feat bonus (+2 HP per level, +2*char.level retroactive if taken now)
-  const hasTough = (char.traitsList || []).some(
-    t =>
-      t.name.toLowerCase().includes('живучий') ||
-      t.name.toLowerCase().includes('tough')
-  );
+  const hasTough = (char.traitsList || []).some(t => {
+    const id = (t.id || '').toLowerCase();
+    const name = (t.name || '').toLowerCase();
+    return (
+      id === 'tough' ||
+      id.includes('feat-tough') ||
+      name.includes('крепк') ||
+      name.includes('живучий') ||
+      name.includes('tough')
+    );
+  });
 
   // Racial HP bonus (Hill Dwarf: +1 HP per level)
   const racialHPBonus = getRacialHPBonusPerLevel(char.race, char.subrace);

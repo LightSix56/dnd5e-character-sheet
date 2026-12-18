@@ -383,10 +383,51 @@ export function getModifier(char: CharacterData, ability: AbilityName): number {
   return calcModifier(getTotalScore(char, ability));
 }
 
+function hasTraitOrFeature(char: CharacterData, pattern: RegExp): boolean {
+  if (Array.isArray(char.traitsList)) {
+    for (const t of char.traitsList) {
+      if (pattern.test(t.id || '') || pattern.test(t.name || '')) {
+        return true;
+      }
+    }
+  }
+  if (char.featuresTraits && pattern.test(char.featuresTraits)) return true;
+  if (char.additionalFeaturesTraits && pattern.test(char.additionalFeaturesTraits)) return true;
+  return false;
+}
+
+function getCharacterExhaustionLevel(char: CharacterData): number {
+  if (!Array.isArray(char.conditions)) return 0;
+  for (const c of char.conditions) {
+    if (c === 'exhaustion') return 1;
+    if (c.startsWith('exhaustion:')) {
+      const n = parseInt(c.split(':')[1], 10);
+      if (!isNaN(n) && n > 0) return Math.min(6, n);
+    }
+  }
+  return 0;
+}
+
+function isBardJackOfAllTrades(char: CharacterData): boolean {
+  const cls = (char.className || '').toLowerCase();
+  if ((cls.includes('бард') || cls.includes('bard')) && (char.level || 1) >= 2) {
+    return true;
+  }
+  return hasTraitOrFeature(char, /мастер на все руки|jack of all trades/i);
+}
+
 export function getSavingThrow(char: CharacterData, ability: AbilityName): number {
   let mod = getModifier(char, ability);
   if (char.savingThrowProficiencies[ability]) {
     mod += calcProficiencyBonus(char.level);
+  }
+  // Паладин 6+ ур.: Аура защиты (+мод. ХАР, минимум +1)
+  const cls = (char.className || '').toLowerCase();
+  if (
+    ((cls.includes('паладин') || cls.includes('paladin')) && (char.level || 1) >= 6) ||
+    hasTraitOrFeature(char, /аура защиты|aura of protection/i)
+  ) {
+    mod += Math.max(1, getModifier(char, 'ХАР'));
   }
   let eqSave = 0;
   if (char.equippedSlots) {
@@ -410,17 +451,70 @@ export function getSkillBonus(char: CharacterData, skill: string): number {
     mod += calcProficiencyBonus(char.level) * 2;
   } else if (char.skillProficiencies[skill]) {
     mod += calcProficiencyBonus(char.level);
+  } else if (isBardJackOfAllTrades(char)) {
+    mod += Math.floor(calcProficiencyBonus(char.level) / 2);
   }
   return mod;
 }
 
 export function getInitiative(char: CharacterData): number {
   if (char.initiativeOverride !== null) return char.initiativeOverride;
-  return getModifier(char, 'ЛОВ');
+  let init = getModifier(char, 'ЛОВ');
+  // Черта «Бдительный» (Alert): +5 к инициативе
+  if (hasTraitOrFeature(char, /бдительн|alert/i)) {
+    init += 5;
+  }
+  // Бард 2+ ур.: Мастер на все руки (инициатива — проверка Ловкости)
+  if (isBardJackOfAllTrades(char)) {
+    init += Math.floor(calcProficiencyBonus(char.level) / 2);
+  }
+  const sub = (char.subclass || '').toLowerCase();
+  const lvl = char.level || 1;
+  // Дуэлянт / Головорез (Swashbuckler) 3+ ур.: Дерзкая отвага (+ХАР)
+  if (lvl >= 3 && (sub.includes('дуэлянт') || sub.includes('головорез') || sub.includes('swashbuckler'))) {
+    init += getModifier(char, 'ХАР');
+  }
+  // Сумрачный охотник (Gloom Stalker) 3+ ур.: Грозный засадчик (+МДР)
+  if (lvl >= 3 && (sub.includes('сумрачный охотник') || sub.includes('gloom stalker'))) {
+    init += getModifier(char, 'МДР');
+  }
+  // Военная магия / Магия хронургии 2+ ур.: Тактический ум / Временная осведомлённость (+ИНТ)
+  if (lvl >= 2 && (sub.includes('военн') || sub.includes('war magic') || sub.includes('хронург') || sub.includes('chronurg'))) {
+    init += getModifier(char, 'ИНТ');
+  }
+  return init;
 }
 
 export function getPassivePerception(char: CharacterData): number {
-  return 10 + getSkillBonus(char, 'Внимательность');
+  let passive = 10 + getSkillBonus(char, 'Внимательность');
+  // Черта «Внимательный» (Observant): +5 к пассивной Внимательности
+  if (hasTraitOrFeature(char, /(^|[^а-яё])(внимательный|наблюдательный)(?=$|[^а-яё])|observant/i)) {
+    passive += 5;
+  }
+  return passive;
+}
+
+/**
+ * Returns the maximum number of prepared spells per D&D 5e 2014 rules,
+ * or null for known casters / non-casters.
+ */
+export function getPreparedSpellsLimit(char: CharacterData): number | null {
+  const cls = (char.className || char.spellcastingClass || '').trim().toLowerCase();
+  const lvl = char.level || 1;
+  if (cls.includes('жрец') || cls.includes('cleric') || cls.includes('друид') || cls.includes('druid')) {
+    return Math.max(1, getModifier(char, 'МДР') + lvl);
+  }
+  if (cls.includes('волшебник') || cls.includes('wizard')) {
+    return Math.max(1, getModifier(char, 'ИНТ') + lvl);
+  }
+  if (cls.includes('паладин') || cls.includes('paladin')) {
+    if (lvl < 2) return null;
+    return Math.max(1, getModifier(char, 'ХАР') + Math.floor(lvl / 2));
+  }
+  if (cls.includes('изобретатель') || cls.includes('artificer')) {
+    return Math.max(1, getModifier(char, 'ИНТ') + Math.floor(lvl / 2));
+  }
+  return null;
 }
 
 /**
@@ -432,9 +526,18 @@ export function hasPowerfulBuild(char: CharacterData): boolean {
   const features = (char.featuresTraits || '').toLowerCase();
   const addFeatures = (char.additionalFeaturesTraits || '').toLowerCase();
 
-  const racePattern = /голиаф|goliath|фирболг|firbolg|багбир|bugbear|локсодон|loxodon|орк|orc/i;
+  const racePattern = /голиаф|goliath|фирболг|firbolg|багбир|bugbear|локсодон|loxodon|кентавр|centaur/i;
   if (racePattern.test(race) || racePattern.test(subrace)) {
     return true;
+  }
+
+  // Чистокровный Орк имеет «Мощное телосложение», Полуорк (Half-Orc) — нет (PHB 2014).
+  const isHalfOrc = /полуорк|half[\s-]?orc/i.test(race) || /полуорк|half[\s-]?orc/i.test(subrace);
+  if (!isHalfOrc) {
+    const fullOrcPattern = /(^|[^а-яёa-z])(орк|orc)(?=$|[^а-яёa-z])/i;
+    if (fullOrcPattern.test(race) || fullOrcPattern.test(subrace)) {
+      return true;
+    }
   }
 
   const traitPattern = /мощное телосложение|powerful build/i;
@@ -499,14 +602,14 @@ export function getJumpDistances(char: CharacterData): JumpDistances {
  */
 export function resolveAttackAbility(
   atk: Attack,
-  char?: Partial<Pick<CharacterData, 'abilityScores' | 'abilityBonuses' | 'asiBonuses' | 'level'>>
+  char?: Partial<Pick<CharacterData, 'abilityScores' | 'abilityBonuses' | 'asiBonuses' | 'equippedSlots' | 'level'>>
 ): AbilityName {
   if (atk.ability && (ABILITY_NAMES as readonly string[]).includes(atk.ability)) {
     return atk.ability;
   }
 
-  const strScore = char ? ((char.abilityScores?.['СИЛ'] || 10) + (char.abilityBonuses?.['СИЛ'] || 0) + (char.asiBonuses?.['СИЛ'] || 0)) : 10;
-  const dexScore = char ? ((char.abilityScores?.['ЛОВ'] || 10) + (char.abilityBonuses?.['ЛОВ'] || 0) + (char.asiBonuses?.['ЛОВ'] || 0)) : 10;
+  const strScore = char ? getTotalScore(char as CharacterData, 'СИЛ') : 10;
+  const dexScore = char ? getTotalScore(char as CharacterData, 'ЛОВ') : 10;
   const strMod = calcModifier(strScore);
   const dexMod = calcModifier(dexScore);
 
@@ -591,7 +694,7 @@ export function recalculateSingleAttack(
     } else {
       if (deltaMod !== 0) {
         const modStr = deltaMod > 0 ? `+${deltaMod}` : `${deltaMod}`;
-        newDamage = atk.damageAndType.replace(/(\d+d\d+)/g, `$1${modStr}`);
+        newDamage = atk.damageAndType.replace(/(\d+[dк]\d+)/gi, `$1${modStr}`);
       }
     }
   }
@@ -704,6 +807,20 @@ export function applyLongRest(char: CharacterData): CharacterData {
     }
   }
 
+  // PHB 2014 p. 291: Finishing a long rest reduces exhaustion level by 1.
+  let updatedConditions = char.conditions;
+  if (Array.isArray(char.conditions) && char.conditions.some(c => c === 'exhaustion' || c.startsWith('exhaustion:'))) {
+    updatedConditions = char.conditions.flatMap(c => {
+      if (c === 'exhaustion') return [];
+      if (c.startsWith('exhaustion:')) {
+        const lvl = parseInt(c.split(':')[1], 10);
+        if (isNaN(lvl) || lvl <= 1) return [];
+        return [`exhaustion:${lvl - 1}`];
+      }
+      return [c];
+    });
+  }
+
   return {
     ...char,
     hpCurrent: maxHP,
@@ -712,6 +829,7 @@ export function applyLongRest(char: CharacterData): CharacterData {
     deathSaveFailures: 0,
     hitDiceSpent: newDiceSpent,
     spellSlots: updatedSpellSlots,
+    conditions: updatedConditions,
   };
 }
 
@@ -1144,6 +1262,9 @@ export function getAC(char: CharacterData): number {
 }
 
 export function getEffectiveSpeed(char: CharacterData): number {
+  const exhaustLevel = getCharacterExhaustionLevel(char);
+  if (exhaustLevel >= 5) return 0;
+
   let speedBonus = 0;
   if (char.equippedSlots) {
     for (const item of Object.values(char.equippedSlots)) {
@@ -1160,7 +1281,37 @@ export function getEffectiveSpeed(char: CharacterData): number {
       }
     }
   }
-  return (char.speed || 30) + speedBonus;
+
+  // Черта «Подвижный» (Mobile): +10 фт.
+  if (hasTraitOrFeature(char, /подвижн|mobile/i)) {
+    speedBonus += 10;
+  }
+
+  const cls = (char.className || '').toLowerCase();
+  const lvl = char.level || 1;
+  const armorName = char.equippedSlots?.armor?.name || char.equippedArmor || '';
+  const resolvedArmor = armorName && !armorName.startsWith('unarmored:') ? resolveArmorByName(armorName) : null;
+  const isWearingStandardArmor = Boolean(resolvedArmor && resolvedArmor.armor.type !== 'robe');
+  const hasShield = Boolean(char.equippedSlots?.offHand?.isShield || char.equippedShield);
+
+  // Варвар 5+ ур.: Быстрое передвижение (+10 фт., если не в тяжёлом доспехе)
+  if ((cls.includes('варвар') || cls.includes('barbarian')) && lvl >= 5) {
+    if (!resolvedArmor || resolvedArmor.armor.type !== 'heavy') {
+      speedBonus += 10;
+    }
+  }
+
+  // Монах 2+ ур.: Движение без доспехов (без доспеха и щита)
+  if ((cls.includes('монах') || cls.includes('monk')) && lvl >= 2 && !isWearingStandardArmor && !hasShield) {
+    if (lvl >= 18) speedBonus += 30;
+    else if (lvl >= 14) speedBonus += 25;
+    else if (lvl >= 10) speedBonus += 20;
+    else if (lvl >= 6) speedBonus += 15;
+    else speedBonus += 10;
+  }
+
+  const total = Math.max(0, (char.speed || 30) + speedBonus);
+  return exhaustLevel >= 2 ? Math.floor(total / 2) : total;
 }
 
 export function getAvailableArmorModes(char: CharacterData): ArmorModeOption[] {
@@ -1659,7 +1810,7 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     skillOptions: ['Атлетика', 'Выживание', 'Запугивание', 'Природа', 'Проницательность', 'Внимательность', 'Уход за животными'],
     recommendedSkills: ['Атлетика', 'Внимательность'],
     armorWeaponProfs: 'Владение: Лёгкие и средние доспехи, щиты, простое и воинское оружие',
-    features: 'Ярость (2 раза)\nБез доспехов: КД = 10 + ЛОВ + ТЕЛ (без брони и щита)',
+    features: 'Ярость (2 раза, +2 урон)\nЗащита без доспехов: КД = 10 + ЛОВ + ТЕЛ (можно использовать щит)',
     equipment: 'Вариант A: Длинный меч (1d8/1d10 рубящий), 2 метательных топора (1d6 рубящий), Компонентная сумка\nВариант B: Боевой топор (1d8/1d10 рубящий), Ручной арбалет (20 болтов, 1d6 колющий)\nДополнительно: Кожаный доспех, Набор путешественника, 4 метальных топора',
     startingGold: '2d4 × 10 зм',
     spellcasting: { ability: '', isCaster: false, isPactMagic: false, cantripsKnown: 0 },
@@ -1701,9 +1852,9 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     skillOptions: ALL_SKILLS.slice(), // Бард выбирает из любых навыков
     recommendedSkills: ['Убеждение', 'Обман', 'Выступление'],
     armorWeaponProfs: 'Владение: Лёгкие доспехи, простое оружие, ручные арбалеты, длинные мечи, рапиры, короткие мечи\nИнструменты: 3 музыкальных инструмента на выбор',
-    features: 'Вдохновение барда (d6, столько раз, сколько мод. ХАР за отдых)\nМагия барда (заклинания)\nКомпетентность (удвоенный бонус мастерства на 2 навыка)',
-    equipment: 'Рапира (1d8 колющий) ИЛИ длинный меч\nДлинный лук (20 стрел, 1d8 колющий)\nКожаный доспех, Кинжал\nМузыкальный инструмент на выбор\nНабор путешественника',
-    startingGold: '5d4 × 5 зм',
+    features: 'Вдохновение барда (1к6, мод. ХАР раз, мин. 1, за продолжительный отдых)\nИспользование заклинаний (заговоры и известные заклинания барда)',
+    equipment: 'Рапира (1d8 колющий) ИЛИ длинный меч\nКожаный доспех, Кинжал\nМузыкальный инструмент на выбор\nНабор дипломата ИЛИ набор артиста',
+    startingGold: '5d4 × 10 зм',
     spellcasting: {
       ability: 'ХАР',
       isCaster: true,
@@ -1711,8 +1862,8 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
       cantripsKnown: 2,
       spellsKnownAt1: 4,
       spellSlotsAt1: { 1: 2 },
-      cantripList: ['Престидижитация', 'Волшебная рука'],
-      spellListAt1: ['Целительное слово', 'Осмеяние Ташы', 'Диссонантный шёпот', 'Лечебное зелье'],
+      cantripList: ['Злая насмешка', 'Фокусы'],
+      spellListAt1: ['Лечащее слово', 'Жуткий смех Таши', 'Диссонирующий шёпот', 'Лечение ран'],
     },
     recommendedScores: { 'ХАР': 15, 'ЛОВ': 14, 'ТЕЛ': 13, 'ИНТ': 10, 'МДР': 12, 'СИЛ': 8 },
     typicalAC: 13,
@@ -1733,7 +1884,7 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     armorWeaponProfs: 'Владение: Лёгкие и средние доспехи, щиты, простое оружие',
     features: 'Божественная магия (заклинания)\nДомен божества (определяет доп. заклинания и способности)',
     equipment: 'Кольчужная рубаха (КД 13) ИЛИ кожаный доспех\nЩит\nСвятой символ\nПростое оружие на выбор (Булава)\nКомпонентная сумка\nНабор путешественника',
-    startingGold: '5d4 × 5 зм',
+    startingGold: '5d4 × 10 зм',
     spellcasting: {
       ability: 'МДР',
       isCaster: true,
@@ -1741,8 +1892,8 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
       cantripsKnown: 3,
       spellsKnownAt1: 0, // Жрец готовит заклинания
       spellSlotsAt1: { 1: 2 },
-      cantripList: ['Свет', 'Священное пламя', 'Тауматургия'],
-      spellListAt1: ['Лечебное слово', 'Благословение', 'Щит веры', 'Ведовство'],
+      cantripList: ['Свет', 'Священное пламя', 'Чудотворство'],
+      spellListAt1: ['Лечащее слово', 'Благословение', 'Щит веры', 'Направляющий снаряд'],
     },
     recommendedScores: { 'МДР': 15, 'ТЕЛ': 14, 'СИЛ': 13, 'ХАР': 12, 'ИНТ': 10, 'ЛОВ': 8 },
     typicalAC: 18, // Кольчужная рубаха 13 + щит 2 + ЛОВ(8→-1) = 14... нет, 13+2=15, +1 ЛОВ = 16. С доменом Жизни ещё +1. 16-18
@@ -1761,9 +1912,9 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     skillOptions: ['Анализ', 'Природа', 'Внимательность', 'Медицина', 'Проницательность', 'Выживание', 'Уход за животными'],
     recommendedSkills: ['Выживание', 'Внимательность'],
     armorWeaponProfs: 'Владение: Лёгкие и средние неметаллические доспехи, неметаллические щиты, боевые посохи, булавы, дротики, дубинки, кинжалы, копья, метательные копья, пращи, серпы, скимитары\nИнструменты: Набор травника',
-    features: 'Друидическая магия (заклинания)\nДикий облик (2 раза, CR 1/4)\nДруидский язык',
-    equipment: 'Кожаный доспех\nЩит (деревянный)\nПосох ИЛИ серп\nКомпонентная сумка (фокус: друидический фокус)\nНабор путешественника\nНабор травника',
-    startingGold: '2d6 × 10 зм',
+    features: 'Использование заклинаний (подготовка заклинаний друида)\nДруидический язык',
+    equipment: 'Кожаный доспех\nЩит (деревянный)\nБоевой посох ИЛИ скимитар\nДруидическая фокусировка\nНабор путешественника',
+    startingGold: '2d4 × 10 зм',
     spellcasting: {
       ability: 'МДР',
       isCaster: true,
@@ -1771,8 +1922,8 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
       cantripsKnown: 2,
       spellsKnownAt1: 0, // Готовит заклинания
       spellSlotsAt1: { 1: 2 },
-      cantripList: ['Опутывание', 'Друидское ремесло'],
-      spellListAt1: ['Лечебное слово', 'Громовая волна', 'Обнаружение магии', 'Цепкая лоза'],
+      cantripList: ['Искусство друидов', 'Терновый кнут'],
+      spellListAt1: ['Лечащее слово', 'Волна грома', 'Обнаружение магии', 'Опутывание'],
     },
     recommendedScores: { 'МДР': 15, 'ТЕЛ': 14, 'ЛОВ': 13, 'ИНТ': 12, 'ХАР': 10, 'СИЛ': 8 },
     typicalAC: 15, // Кожаный доспех 11 + щит 2 + ЛОВ+1 = 14... нет, 11+1+2=14
@@ -1788,7 +1939,7 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     primaryAbility: 'СИЛ ИЛИ ЛОВ',
     savingThrowProfs: ['СИЛ', 'ТЕЛ'],
     skillChoices: 2,
-    skillOptions: ['Акробатика', 'Анализ', 'Внимательность', 'Выживание', 'Запугивание', 'История', 'Атлетика', 'Уход за животными'],
+    skillOptions: ['Акробатика', 'Атлетика', 'Внимательность', 'Выживание', 'Запугивание', 'История', 'Проницательность', 'Уход за животными'],
     recommendedSkills: ['Атлетика', 'Внимательность'],
     armorWeaponProfs: 'Владение: Все доспехи, щиты, простое и воинское оружие',
     features: 'Боевой стиль (на выбор: Оборона, Дуэлянт, Дробящий удар, Великий бой, Защита, Стрельба, Двуручное оружие)\nВторое дыхание (восст. 1d10+ур. хитов, 1/короткий отдых)',
@@ -1812,7 +1963,7 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     skillOptions: ['Акробатика', 'Атлетика', 'История', 'Проницательность', 'Религия', 'Скрытность'],
     recommendedSkills: ['Акробатика', 'Проницательность'],
     armorWeaponProfs: 'Владение: Простое оружие, короткие мечи\nИнструменты: Один инструмент или музыкальный инструмент на выбор',
-    features: 'Без доспехов: КД = 10 + ЛОВмод + МДРмод\nБоевые искусства (d4 без оружия, бонусное действие: удар, 10 футов скорости)\nКи: 1 очко (бросок за атаку, Уклонение, Шаг ветра)',
+    features: 'Защита без доспехов: КД = 10 + ЛОВ + МДР (без брони и щита)\nБоевые искусства (1к4 безоружный удар, бонусным действием доп. удар)',
     equipment: 'Короткий меч (1d6 колющий)\n10 дротиков (1d4 колющий)\nНабор путешественника\nИнструмент на выбор',
     startingGold: '5d4 зм',
     spellcasting: { ability: '', isCaster: false, isPactMagic: false, cantripsKnown: 0 },
@@ -1833,7 +1984,7 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     skillOptions: ['Атлетика', 'Проницательность', 'Запугивание', 'Медицина', 'Убеждение', 'Религия'],
     recommendedSkills: ['Убеждение', 'Атлетика'],
     armorWeaponProfs: 'Владение: Все доспехи, щиты, простое и воинское оружие',
-    features: 'Божественное чувство (60 фт., обнаружение нежити/потусторонних)\nВозложение рук (ХП = уровень паладина × 5)\nБоевой стиль (Оборона, Дуэлянт, Великий бой, Защита)',
+    features: 'Божественное чувство (60 фт., обнаружение исчадий, небожителей и нежити)\nНаложение рук (запас хитов = уровень паладина × 5)',
     equipment: 'Кольчуга (КД 16)\nЩит\nДлинный меч (1d8/1d10 рубящий) ИЛИ боевой топор\n5 копий (1d6 колющий, метательное)\nСвятой символ\nНабор путешественника',
     startingGold: '5d4 × 10 зм',
     spellcasting: {
@@ -1863,7 +2014,7 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     skillOptions: ['Анализ', 'Атлетика', 'Внимательность', 'Выживание', 'Природа', 'Проницательность', 'Скрытность', 'Уход за животными'],
     recommendedSkills: ['Выживание', 'Внимательность', 'Скрытность'],
     armorWeaponProfs: 'Владение: Лёгкие и средние доспехи, щиты, простое и воинское оружие',
-    features: 'Излюбленный враг (доп. урон 2d6, преимущество на отслеживание)\nЕстественный странник (трудная местность, затруднённые поиски пищи)\nБоевой стиль (Стрельба, Оборона, Двуручное оружие, Дуэлянт)',
+    features: 'Избранный враг (преимущество на проверки Выживания для выслеживания и Интеллекта для сведений)\nИсследователь природы (преимущества на избранной местности)',
     equipment: 'Длинный лук (20 стрел, 1d8 колющий)\nДва коротких меча (1d6 колющий) ИЛИ две рапиры\nЧешуйчатый доспех (КД 14 + ЛОВмод, макс. 2)\nНабор путешественника\nНабор ловушки',
     startingGold: '5d4 × 10 зм',
     spellcasting: {
@@ -1890,7 +2041,7 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     primaryAbility: 'ЛОВ',
     savingThrowProfs: ['ЛОВ', 'ИНТ'],
     skillChoices: 4,
-    skillOptions: ['Акробатика', 'Атлетика', 'Обман', 'Ловкость рук', 'Проницательность', 'Запугивание', 'Анализ', 'Скрытность', 'Внимательность', 'Выступление'],
+    skillOptions: ['Акробатика', 'Анализ', 'Атлетика', 'Внимательность', 'Выступление', 'Запугивание', 'Ловкость рук', 'Обман', 'Проницательность', 'Скрытность', 'Убеждение'],
     recommendedSkills: ['Скрытность', 'Ловкость рук', 'Проницательность', 'Обман'],
     armorWeaponProfs: 'Владение: Лёгкие доспехи, простое оружие, ручные арбалеты, длинные мечи, рапиры, короткие мечи\nИнструменты: Набор вора',
     features: 'Скрытая атака (1d6, преимущество или союзник рядом)\nЖульничество (компетентность на 2 навыка) — уже учтено как экспертиза\nАрсенал вора (вскрытие замков, обезвреживание ловушек)',
@@ -1914,7 +2065,7 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     skillOptions: ['Анализ', 'Магия', 'Обман', 'Запугивание', 'Убеждение', 'Проницательность'],
     recommendedSkills: ['Убеждение', 'Магия'],
     armorWeaponProfs: 'Владение: Боевые посохи, дротики, кинжалы, пращи, лёгкие арбалеты\nИнструменты: Нет',
-    features: 'Источник магии (происхождение: Драконья кровь, Дикий маг, Бурейная магия и др.)\nМагические очки (1 очко)\nГибкое заклинание (очко → ячейка)\nТихое заклинание (очко → без слов/жестов)',
+    features: 'Использование заклинаний (заговоры и известные заклинания чародея)\nПроисхождение чародея (выбор архетипа на 1-м уровне: Наследие драконьей крови, Дикая магия и др.)',
     equipment: '2 кинжала (1d4 колющий)\nКомпонентная сумка ИЛИ магический фокус\nНабор путешественника',
     startingGold: '3d4 × 10 зм',
     spellcasting: {
@@ -1929,7 +2080,7 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     },
     recommendedScores: { 'ХАР': 15, 'ТЕЛ': 14, 'ЛОВ': 13, 'МДР': 12, 'ИНТ': 10, 'СИЛ': 8 },
     typicalAC: 13, // Драконья кровь может дать +3 без доспехов, иначе 10+1 ЛОВ
-    typicalAttacks: [{ name: 'Огненный снаряд', attackBonus: '+5', damageAndType: '1d10+3 огонь (дальность)' }],
+    typicalAttacks: [{ name: 'Огненный снаряд', attackBonus: '+4', damageAndType: '1d10 огонь (120 фт.)' }],
   },
   {
     id: 'warlock',
@@ -1989,7 +2140,7 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     },
     recommendedScores: { 'ИНТ': 15, 'ЛОВ': 14, 'ТЕЛ': 13, 'МДР': 12, 'ХАР': 10, 'СИЛ': 8 },
     typicalAC: 12, // 10 + 2 ЛОВ (без доспехов), Доспех мага временно даёт 13
-    typicalAttacks: [{ name: 'Огненный снаряд', attackBonus: '+5', damageAndType: '1d10+3 огонь' }],
+    typicalAttacks: [{ name: 'Огненный снаряд', attackBonus: '+4', damageAndType: '1d10 огонь (120 фт.)' }],
   },
   {
     id: 'artificer',
@@ -2004,7 +2155,7 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     skillOptions: ['Магия', 'История', 'Анализ', 'Медицина', 'Природа', 'Внимательность', 'Ловкость рук'],
     recommendedSkills: ['Анализ', 'Магия'],
     armorWeaponProfs: 'Владение: Лёгкие и средние доспехи, щиты, простое оружие, огнестрельное оружие, инструменты вора и жестянщика',
-    features: 'Магический напарник\nСотворение заклинаний изобретателя через инструменты',
+    features: 'Магический мастеровой (создание мелких магических безделушек)\nИспользование заклинаний изобретателя через инструменты',
     equipment: 'Булава, легкий арбалет (20 болтов), чешуйчатый доспех, щит, инструменты вора, набор подземелий',
     startingGold: '5d4 × 10 зм',
     spellcasting: {
@@ -2064,8 +2215,8 @@ export function applyClassTemplate(templateId: string): CharacterData {
   // Proficiencies & languages
   char.otherProficienciesLanguages = template.armorWeaponProfs;
 
-  // AC
-  char.armorClass = template.typicalAC;
+  // Leave armorClass null so dynamic AC calculation works automatically
+  char.armorClass = null;
 
   // HP: max hit die + CON mod at level 1
   const conMod = calcModifier(char.abilityScores['ТЕЛ']);

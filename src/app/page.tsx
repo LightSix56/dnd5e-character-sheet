@@ -1371,6 +1371,22 @@ export default function DnDCharacterSheet() {
         updatedSubclass = entry.newSubclass;
       }
 
+      // Third-casters (Eldritch Knight / Arcane Trickster) unlock INT spellcasting at level 3
+      let updatedSpellcastingAbility = prev.spellcastingAbility;
+      let updatedSpellcastingClass = prev.spellcastingClass;
+      const effSubLower = (updatedSubclass || '').toLowerCase();
+      const isThirdCasterSub =
+        effSubLower.includes('мистический рыцарь') ||
+        effSubLower.includes('eldritch knight') ||
+        effSubLower.includes('мистический ловкач') ||
+        effSubLower.includes('arcane trickster');
+      if (isThirdCasterSub && !updatedSpellcastingAbility) {
+        updatedSpellcastingAbility = 'ИНТ';
+        if (!updatedSpellcastingClass) {
+          updatedSpellcastingClass = prev.className || updatedSubclass || '';
+        }
+      }
+
       // Update spell slots if caster
       let updatedSpellSlots = { ...prev.spellSlots };
       const isWarlockClass = normalizeClassName(prev.className) === 'Колдун';
@@ -1474,6 +1490,8 @@ export default function DnDCharacterSheet() {
         hpCurrent: newHP,
         hitDice: newHitDice,
         subclass: updatedSubclass,
+        spellcastingAbility: updatedSpellcastingAbility,
+        spellcastingClass: updatedSpellcastingClass,
         asiBonuses: newAsi,
         traitsList: updatedTraits,
         spellSlots: updatedSpellSlots,
@@ -1554,8 +1572,21 @@ export default function DnDCharacterSheet() {
 
       // Revert subclass if set at this level
       let updatedSubclass = prev.subclass;
+      let updatedSpellcastingAbility = prev.spellcastingAbility;
+      let updatedSpellcastingClass = prev.spellcastingClass;
       if (last?.newSubclass && prev.subclass === last.newSubclass) {
         updatedSubclass = '';
+        const revertedSub = last.newSubclass.toLowerCase();
+        if (
+          (revertedSub.includes('мистический рыцарь') ||
+            revertedSub.includes('eldritch knight') ||
+            revertedSub.includes('мистический ловкач') ||
+            revertedSub.includes('arcane trickster')) &&
+          prev.spellcastingAbility === 'ИНТ'
+        ) {
+          updatedSpellcastingAbility = '';
+          updatedSpellcastingClass = '';
+        }
       }
 
       // Revert spell slots
@@ -1657,6 +1688,8 @@ export default function DnDCharacterSheet() {
         hpCurrent: Math.min(prev.hpCurrent, newHP),
         hitDice: newHitDice,
         subclass: updatedSubclass,
+        spellcastingAbility: updatedSpellcastingAbility,
+        spellcastingClass: updatedSpellcastingClass,
         asiBonuses: newAsi,
         traitsList: updatedTraits,
         spellSlots: updatedSpellSlots,

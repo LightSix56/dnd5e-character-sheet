@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDefaultCharacter, getCalculatedAC, getTotalScore, type CharacterData } from '../src/lib/dnd-types.js';
-import { equipItem, unequipItem, type EquippedItem } from '../src/lib/equipment-types.js';
+import { equipItem, unequipItem, formatEffectBadge, type EquippedItem } from '../src/lib/equipment-types.js';
 
 function baseChar(dex = 10, str = 10): CharacterData {
   const char = createDefaultCharacter();
@@ -85,4 +85,23 @@ test('«Характеристика не ниже N» поднимает низ
   const strong = equipItem(baseChar(10, 22), 'belt', belt);
   assert.equal(getTotalScore(strong, 'СИЛ'), 22);
   assert.equal(getTotalScore(unequipItem(weak, 'belt'), 'СИЛ'), 10);
+});
+
+test('formatEffectBadge корректно форматирует abilityMin и отрицательные значения', () => {
+  assert.equal(
+    formatEffectBadge({ id: '1', type: 'abilityMin', targetAbility: 'СИЛ', value: 21 }),
+    'СИЛ ≥ 21'
+  );
+  assert.equal(
+    formatEffectBadge({ id: '2', type: 'abilityMin', targetAbility: 'ИНТ', value: 19 }),
+    'ИНТ ≥ 19'
+  );
+  assert.equal(
+    formatEffectBadge({ id: '3', type: 'ac', value: -1 }),
+    '-1 КД'
+  );
+  assert.equal(
+    formatEffectBadge({ id: '4', type: 'savingThrows', value: 1 }),
+    '+1 ко всем спасам'
+  );
 });

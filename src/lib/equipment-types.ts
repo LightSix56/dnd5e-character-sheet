@@ -123,6 +123,43 @@ export interface ItemEffect {
   customName?: string;
 }
 
+export function formatEffectBadge(eff: ItemEffect): string {
+  const num = typeof eff.value === 'number' ? eff.value : Number(eff.value);
+  const sign = !Number.isNaN(num) && num > 0 ? '+' : '';
+  switch (eff.type) {
+    case 'ac':
+      return `${sign}${eff.value} КД`;
+    case 'speed':
+      return `${sign}${eff.value} фт. Скор.`;
+    case 'hpMax':
+      return `${sign}${eff.value} Макс. HP`;
+    case 'attack':
+    case 'weaponAttack':
+      return `${sign}${eff.value} к попаданию`;
+    case 'damage':
+    case 'weaponDamage':
+      return `${sign}${eff.value} к урону оружия`;
+    case 'attackDamage':
+      return `${sign}${eff.value} к атаке/урону`;
+    case 'spellDC':
+      return `${sign}${eff.value} к Сл закл.`;
+    case 'spellAttack':
+      return `${sign}${eff.value} к атаке закл.`;
+    case 'spellDamage':
+      return `${sign}${eff.value} к урону закл.`;
+    case 'savingThrows':
+      return `${sign}${eff.value} ко всем спасам`;
+    case 'ability':
+      return `${eff.targetAbility || 'СИЛ'} ${sign}${eff.value}`;
+    case 'abilityMin':
+      return `${eff.targetAbility || 'СИЛ'} ≥ ${eff.value}`;
+    case 'customTrait':
+      return `✦ ${eff.customName || eff.value || 'Особое свойство'}`;
+    default:
+      return `${eff.type}: ${eff.value}`;
+  }
+}
+
 export interface EquippedItem {
   id: string;
   name: string;

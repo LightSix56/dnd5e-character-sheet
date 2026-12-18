@@ -21,6 +21,7 @@ import {
   isOffHandBlocked,
   getOffHandBlockedReason,
   toggleMainHandGrip,
+  formatEffectBadge,
 } from '@/lib/equipment-types';
 import { canToggleWeaponGrip, findWeaponByName } from '@/data/dnd-weapons';
 import { EquipmentSlotModal } from './EquipmentSlotModal';
@@ -172,7 +173,7 @@ export function EquipmentPaperDoll({ char, onChange, onClose, onToggleMainHandGr
             <div className="flex items-center gap-1 flex-wrap">
               {equipped.bonusAC !== undefined && (
                 <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#C9A84C]/25 text-[#3D2012] font-semibold">
-                  +{equipped.bonusAC} КД
+                  {slotId === 'armor' ? `КД ${equipped.bonusAC}` : `+${equipped.bonusAC} КД`}
                 </span>
               )}
               {equipped.bonusSpeed !== undefined && (
@@ -180,6 +181,15 @@ export function EquipmentPaperDoll({ char, onChange, onClose, onToggleMainHandGr
                   +{equipped.bonusSpeed} фт.
                 </span>
               )}
+              {(equipped.effects || []).map((eff, effIdx) => (
+                <span
+                  key={eff.id || effIdx}
+                  className="text-[10px] px-1.5 py-0.2 rounded bg-[#C9A84C]/25 text-[#3D2012] font-semibold"
+                  title={eff.description || undefined}
+                >
+                  {formatEffectBadge(eff)}
+                </span>
+              ))}
               {equipped.twoHanded ? (
                 <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-200/90 text-amber-900 font-semibold">
                   Двуручное
@@ -274,8 +284,8 @@ export function EquipmentPaperDoll({ char, onChange, onClose, onToggleMainHandGr
 
         {/* Center Column: Silhouette Mannequin (tall) + Boots slot at bottom */}
         <div className="lg:col-span-4 flex flex-col items-center justify-between order-1 lg:order-2 py-1">
-          {/* Mannequin figure container: tall with soft warm ambient backlight */}
-          <div className="relative w-full max-w-[240px] sm:max-w-[270px] lg:max-w-[280px] h-[470px] sm:h-[500px] lg:h-[520px] flex items-center justify-center select-none">
+          {/* Mannequin figure container: compact on mobile, tall on desktop */}
+          <div className="relative w-full max-w-[200px] sm:max-w-[250px] lg:max-w-[280px] h-[320px] sm:h-[400px] lg:h-[520px] flex items-center justify-center select-none">
             {/* Ambient backlight glow */}
             <div className="absolute inset-4 rounded-full bg-[#FFE58F]/15 blur-2xl pointer-events-none" />
 

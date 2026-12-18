@@ -61,9 +61,12 @@ import {
 } from '@/components/dnd-icons';
 import {
   detectWeaponCategoryPlaceholder,
+  detectConcreteWeaponCount,
   getWeaponsByCategory,
   getDefaultWeaponForCategory,
   findWeaponByName,
+  isProficientWithWeapon,
+  isProficientWithArmor,
   type DndWeapon
 } from '@/data/dnd-weapons';
 import { useEscapeKey } from '@/hooks/useEscapeKey';
@@ -79,6 +82,18 @@ interface CharacterCreationWizardModalProps {
   isOpen: boolean;
   onClose: () => void;
   onComplete: (character: CharacterData) => void;
+}
+
+const CLERIC_HEAVY_ARMOR_DOMAINS = new Set(['life', 'nature', 'tempest', 'war', 'forge', 'order', 'twilight']);
+const CLERIC_MARTIAL_WEAPON_DOMAINS = new Set(['tempest', 'war', 'death', 'twilight']);
+
+function resolveFixedEquipmentDisplay(fixedText: string, w1: string, w2?: string): string {
+  const replacement = w2 ? `${w1}, ${w2}` : w1;
+  const replaced = fixedText.replace(
+    /(?:два\s+простых\s+оружия(?:\s+на\s+ваш\s+выбор)?|любое\s+(?:простое|воинское)(?:\s+(?:рукопашное|дальнобойное))?\s+оружие|одно\s+простое\s+оружие|простое\s+рукопашное\s+оружие)/i,
+    replacement
+  );
+  return replaced !== fixedText ? replaced : `${fixedText} (${replacement})`;
 }
 
 export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: CharacterCreationWizardModalProps) {
@@ -498,7 +513,18 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
         }
       });
       if (selectedClass.startingEquipment.fixed && selectedClass.startingEquipment.fixed.length > 0) {
-        chosen.push(...selectedClass.startingEquipment.fixed);
+        selectedClass.startingEquipment.fixed.forEach((fixedItem, fixedIdx) => {
+          const placeholder = detectWeaponCategoryPlaceholder(fixedItem);
+          if (placeholder.needed) {
+            const w1 = selectedCustomWeapons[`fixed_${fixedIdx}_0`] || getDefaultWeaponForCategory(placeholder.category, 0);
+            const w2 = placeholder.count === 2
+              ? (selectedCustomWeapons[`fixed_${fixedIdx}_1`] || getDefaultWeaponForCategory(placeholder.category, 1))
+              : undefined;
+            chosen.push(resolveFixedEquipmentDisplay(fixedItem, w1, w2));
+          } else {
+            chosen.push(fixedItem);
+          }
+        });
       }
       return chosen.join(', ');
     }
@@ -600,6 +626,82 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
       selectedRacialFeat.nameEn.toLowerCase() === 'tough'
     );
   }, [racialChoicesConfig?.needsFeat, selectedRacialFeat]);
+
+  // Combined weapon & armor proficiency text (class + level-1 Cleric domain + race/subrace + feats)
+  const wizardProfText = useMemo(() => {
+    const parts: string[] = [selectedClass.armorWeaponProfs || ''];
+    if (selectedClass.id === 'cleric' && selectedSubclass?.id) {
+      if (CLERIC_HEAVY_ARMOR_DOMAINS.has(selectedSubclass.id)) {
+        parts.push('тяжёлые доспехи');
+      }
+      if (CLERIC_MARTIAL_WEAPON_DOMAINS.has(selectedSubclass.id)) {
+        parts.push('воинское оружие');
+      }
+    }
+    const allRaceTraits = [...(selectedRace?.traits || []), ...(selectedSubrace?.traits || [])];
+    for (const tr of allRaceTraits) {
+      const text = `${tr.name || ''} ${tr.description || ''}`;
+      if (/владен|тренировк|оружи|доспех|щит/i.test(text)) {
+        parts.push(text);
+      }
+    }
+    if (selectedRacialWeapons.length > 0) {
+      parts.push(selectedRacialWeapons.join(', '));
+    }
+    if (selectedRacialFeatApp?.weapons?.length) {
+      parts.push(selectedRacialFeatApp.weapons.join(', '));
+    }
+    if (racialChoicesConfig?.needsFeat && selectedRacialFeat?.description) {
+      parts.push(selectedRacialFeat.description);
+    }
+    return parts.filter(Boolean).join(', ');
+  }, [
+    selectedClass.armorWeaponProfs,
+    selectedClass.id,
+    selectedSubclass?.id,
+    selectedRace?.traits,
+    selectedSubrace?.traits,
+    selectedRacialWeapons,
+    selectedRacialFeatApp?.weapons,
+    racialChoicesConfig?.needsFeat,
+    selectedRacialFeat?.description,
+  ]);
+
+  // Checks "(если владеете)" conditional starting equipment options (e.g. Cleric warhammer / chain mail)
+  const isStartingEquipmentOptionAllowed = useCallback(
+    (opt: string): boolean => {
+      if (!/если\s+владеете/i.test(opt)) return true;
+      const lower = opt.toLowerCase().replace(/ё/g, 'е');
+      if (lower.includes('кольчуг')) {
+        return isProficientWithArmor('Кольчуга', 'Тяжёлый доспех', wizardProfText, false);
+      }
+      const wDef = findWeaponByName(opt);
+      if (wDef) {
+        return isProficientWithWeapon(wDef, wizardProfText);
+      }
+      return true;
+    },
+    [wizardProfText]
+  );
+
+  // If user switches away from a Cleric domain / race that granted proficiency for a chosen "(если владеете)" option, reset to default
+  useEffect(() => {
+    const choices = selectedClass.startingEquipment?.choices;
+    if (!choices || choices.length === 0) return;
+    setSelectedClassEquipmentChoices(prev => {
+      let changed = false;
+      const next = { ...prev };
+      choices.forEach((choice, idx) => {
+        const chosenIdx = prev[idx] ?? 0;
+        const opt = choice.options[chosenIdx];
+        if (opt && !isStartingEquipmentOptionAllowed(opt)) {
+          next[idx] = 0;
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [selectedClass.startingEquipment?.choices, isStartingEquipmentOptionAllowed]);
 
   const alreadyGrantedCantripsSet = useMemo(() => {
     const set = new Set<string>();
@@ -1736,7 +1838,7 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     // Equipment text (incorporates user-chosen starting equipment options)
     const equipmentText = `[Класс]: ${classEquipmentSummary || classSkillConfig.template?.equipment || selectedClass.equipmentDefault}\n[Предыстория]: ${selectedBackground.equipment}`;
 
-    // Extract concrete weapons from chosen starting equipment
+    // Extract concrete weapons from chosen starting equipment (preserving duplicates for dual-wielding)
     const startingWeaponsList: DndWeapon[] = [];
     if (selectedClass.startingEquipment?.choices) {
       selectedClass.startingEquipment.choices.forEach((choice, idx) => {
@@ -1747,47 +1849,77 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
         if (placeholder.needed) {
           const w1Name = selectedCustomWeapons[`${idx}_${optIdx}_0`] || getDefaultWeaponForCategory(placeholder.category, 0);
           const w1 = findWeaponByName(w1Name);
-          if (w1 && !startingWeaponsList.some(item => item.name === w1.name)) {
-            startingWeaponsList.push(w1);
-          }
+          if (w1) startingWeaponsList.push(w1);
           if (placeholder.count === 2) {
             const w2Name = selectedCustomWeapons[`${idx}_${optIdx}_1`] || getDefaultWeaponForCategory(placeholder.category, 1);
             const w2 = findWeaponByName(w2Name);
-            if (w2 && !startingWeaponsList.some(item => item.name === w2.name)) {
-              startingWeaponsList.push(w2);
+            if (w2) startingWeaponsList.push(w2);
+          }
+        } else {
+          // Check if opt names a concrete weapon (e.g., "секира", "два коротких меча", "пять метательных копий")
+          const matched = findWeaponByName(opt);
+          if (matched) {
+            const count = detectConcreteWeaponCount(opt);
+            for (let c = 0; c < count; c++) {
+              startingWeaponsList.push(matched);
+            }
+          }
+        }
+      });
+    }
+
+    // Also check fixed starting equipment items (e.g. "четыре метательных копья", Warlock simple weapon + 2 daggers, Artificer 2 simple weapons)
+    if (selectedClass.startingEquipment?.fixed) {
+      selectedClass.startingEquipment.fixed.forEach((item, fixedIdx) => {
+        const placeholder = detectWeaponCategoryPlaceholder(item);
+        if (placeholder.needed) {
+          const w1Name = selectedCustomWeapons[`fixed_${fixedIdx}_0`] || getDefaultWeaponForCategory(placeholder.category, 0);
+          const w1 = findWeaponByName(w1Name);
+          if (w1) startingWeaponsList.push(w1);
+          if (placeholder.count === 2) {
+            const w2Name = selectedCustomWeapons[`fixed_${fixedIdx}_1`] || getDefaultWeaponForCategory(placeholder.category, 1);
+            const w2 = findWeaponByName(w2Name);
+            if (w2) startingWeaponsList.push(w2);
+          }
+          // Check if the fixed line ALSO names a concrete weapon alongside the placeholder (e.g. Warlock: "... и два кинжала")
+          const stripped = item.replace(
+            /(?:два\s+простых\s+оружия(?:\s+на\s+ваш\s+выбор)?|любое\s+(?:простое|воинское)(?:\s+(?:рукопашное|дальнобойное))?\s+оружие|одно\s+простое\s+оружие|простое\s+рукопашное\s+оружие)/gi,
+            ''
+          );
+          const extraMatched = findWeaponByName(stripped);
+          if (extraMatched) {
+            const count = detectConcreteWeaponCount(stripped);
+            for (let c = 0; c < count; c++) {
+              startingWeaponsList.push(extraMatched);
             }
           }
         } else {
-          // Check if opt names a concrete weapon (e.g., "секира", "длинный лук", "легкий арбалет")
-          const matched = findWeaponByName(opt);
-          if (matched && !startingWeaponsList.some(item => item.name === matched.name)) {
-            startingWeaponsList.push(matched);
+          const matched = findWeaponByName(item);
+          if (matched) {
+            const count = detectConcreteWeaponCount(item);
+            for (let c = 0; c < count; c++) {
+              startingWeaponsList.push(matched);
+            }
           }
         }
       });
     }
 
-    // Also check fixed starting equipment items (e.g. "четыре метательных копья")
-    if (selectedClass.startingEquipment?.fixed) {
-      selectedClass.startingEquipment.fixed.forEach(item => {
-        const matched = findWeaponByName(item);
-        if (matched && !startingWeaponsList.some(w => w.name === matched.name)) {
-          startingWeaponsList.push(matched);
-        }
-      });
-    }
-
-    // Attacks scaled with actual stat modifiers & proficiency (+2)
+    // Attacks scaled with actual stat modifiers & proficiency (+2 only when proficient)
     const attacks: Attack[] = [];
+    const seenAttackNames = new Set<string>();
     if (startingWeaponsList.length > 0) {
       for (const weapon of startingWeaponsList) {
+        if (seenAttackNames.has(weapon.name)) continue;
+        seenAttackNames.add(weapon.name);
         const isFinesse = !!weapon.finesse;
         const isRanged = weapon.category.includes('дальнобойн');
         const isMonk = selectedClass.id === 'monk';
         const useDex = isRanged || ((isFinesse || isMonk) && dexMod >= strMod);
         const mod = useDex ? dexMod : strMod;
         const usedAbility: AbilityName = useDex ? 'ЛОВ' : 'СИЛ';
-        const atkBonusNum = 2 + mod;
+        const isProf = isProficientWithWeapon(weapon, wizardProfText);
+        const atkBonusNum = (isProf ? 2 : 0) + mod;
         const sign = atkBonusNum >= 0 ? '+' : '';
         const dmgSign = mod >= 0 ? '+' : '';
         const dmgStr = weapon.damageDice === '-'
@@ -1875,13 +2007,18 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     if (equippedArmor) {
       equippedSlots.armor = { id: 'start-armor', name: equippedArmor, slot: 'armor' };
     }
-    if (equippedShield) {
-      equippedSlots.offHand = { id: 'start-shield', name: 'Щит', slot: 'offHand', isShield: true, bonusAC: 2 };
-    }
 
+    let finalEquippedShield = equippedShield;
     if (startingWeaponsList.length > 0) {
-      const firstW = startingWeaponsList[0];
-      const is2H = firstW.properties.some(p => p.toLowerCase().includes('двуручное'));
+      const isWeapon2H = (w: DndWeapon) => w.properties.some(p => /двуручное|two-handed/i.test(p));
+      // If character has a shield, prefer equipping a 1-handed weapon in mainHand so shield + 2H weapon don't conflict
+      const mainWeaponIdx = finalEquippedShield
+        ? startingWeaponsList.findIndex(w => !isWeapon2H(w))
+        : 0;
+      const resolvedMainIdx = mainWeaponIdx >= 0 ? mainWeaponIdx : 0;
+      const firstW = startingWeaponsList[resolvedMainIdx];
+      const is2H = isWeapon2H(firstW);
+
       equippedSlots.mainHand = {
         id: 'start-main',
         name: firstW.name,
@@ -1889,10 +2026,14 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
         twoHanded: is2H,
       };
 
-      if (!is2H && !equippedShield && startingWeaponsList.length > 1) {
-        const secondW = startingWeaponsList[1];
-        const isOff2H = secondW.properties.some(p => p.toLowerCase().includes('двуручное'));
-        if (!isOff2H) {
+      if (is2H) {
+        // Two-handed weapon occupies both hands: cannot hold a shield simultaneously
+        finalEquippedShield = false;
+      } else if (finalEquippedShield) {
+        equippedSlots.offHand = { id: 'start-shield', name: 'Щит', slot: 'offHand', isShield: true, bonusAC: 2 };
+      } else {
+        const secondW = startingWeaponsList.find((w, i) => i !== resolvedMainIdx && !isWeapon2H(w));
+        if (secondW) {
           equippedSlots.offHand = {
             id: 'start-off',
             name: secondW.name,
@@ -1900,7 +2041,10 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
           };
         }
       }
+    } else if (finalEquippedShield) {
+      equippedSlots.offHand = { id: 'start-shield', name: 'Щит', slot: 'offHand', isShield: true, bonusAC: 2 };
     }
+    equippedShield = finalEquippedShield;
 
     // ── Unpack Class Packs & Background Equipment ──
     let classGearModels: GearItemModel[] = [];
@@ -4126,12 +4270,17 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                             {choice.options.map((opt, optIdx) => {
                               const isSelected = selectedOptIdx === optIdx;
                               const placeholder = detectWeaponCategoryPlaceholder(opt);
+                              const isOptionAllowed = isStartingEquipmentOptionAllowed(opt);
 
                               return (
                                 <div
                                   key={optIdx}
                                   className={`p-2.5 rounded-lg text-left transition-all flex flex-col gap-1.5 ${
-                                    isSelected ? 'shadow-sm ring-1 ring-[#8B6914]' : 'hover:bg-[rgba(201,168,76,0.18)]'
+                                    !isOptionAllowed
+                                      ? 'opacity-55 cursor-not-allowed'
+                                      : isSelected
+                                      ? 'shadow-sm ring-1 ring-[#8B6914]'
+                                      : 'hover:bg-[rgba(201,168,76,0.18)]'
                                   }`}
                                   style={
                                     isSelected
@@ -4141,14 +4290,17 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                                 >
                                   <div
                                     role="button"
-                                    tabIndex={0}
+                                    tabIndex={isOptionAllowed ? 0 : -1}
+                                    aria-disabled={!isOptionAllowed}
                                     onClick={() => {
+                                      if (!isOptionAllowed) return;
                                       setSelectedClassEquipmentChoices(prev => ({
                                         ...prev,
                                         [choiceIdx]: optIdx
                                       }));
                                     }}
                                     onKeyDown={(e) => {
+                                      if (!isOptionAllowed) return;
                                       if (e.key === 'Enter' || e.key === ' ') {
                                         e.preventDefault();
                                         setSelectedClassEquipmentChoices(prev => ({
@@ -4157,10 +4309,18 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                                         }));
                                       }
                                     }}
-                                    className="flex items-start gap-2 cursor-pointer select-none"
+                                    className={`flex items-start gap-2 select-none ${isOptionAllowed ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+                                    title={!isOptionAllowed ? 'Требуется владение (от выбранного домена, расы или черты)' : undefined}
                                   >
-                                    <span className="text-sm mt-0.5">{isSelected ? '🔘' : '⚪'}</span>
-                                    <span className="text-xs font-medium leading-tight flex-1">{opt}</span>
+                                    <span className="text-sm mt-0.5">{!isOptionAllowed ? '🔒' : isSelected ? '🔘' : '⚪'}</span>
+                                    <span className="text-xs font-medium leading-tight flex-1">
+                                      {opt}
+                                      {!isOptionAllowed && (
+                                        <span className="block text-[10px] text-[#8B2500] font-semibold mt-0.5">
+                                          Нет владения (нужен подходящий домен или раса)
+                                        </span>
+                                      )}
+                                    </span>
                                   </div>
 
                                   {isSelected && placeholder.needed && (
@@ -4213,6 +4373,7 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                                                 <div className="space-y-0.5">
                                                   {availableWeapons.map(w => {
                                                     const isCurrent = w.name === currentWeaponName;
+                                                    const isProf = isProficientWithWeapon(w, wizardProfText);
                                                     return (
                                                       <button
                                                         key={w.name}
@@ -4229,7 +4390,14 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                                                         }`}
                                                       >
                                                         <div className="flex flex-col min-w-0">
-                                                          <span className="text-[#3D2012] truncate">{w.name}</span>
+                                                          <span className="text-[#3D2012] truncate flex items-center gap-1.5">
+                                                            <span>{w.name}</span>
+                                                            {!isProf && (
+                                                              <span className="text-[9px] px-1 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-300 font-semibold shrink-0">
+                                                                Нет владения
+                                                              </span>
+                                                            )}
+                                                          </span>
                                                           <span className="text-[10px] text-[#8B6914] truncate">
                                                             {w.category} • {w.properties.join(', ') || 'Стандартное'}
                                                           </span>
@@ -4266,18 +4434,121 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                     })}
 
                     {selectedClass.startingEquipment.fixed && selectedClass.startingEquipment.fixed.length > 0 && (
-                      <div className="pt-2 border-t" style={{ borderColor: 'rgba(201, 168, 76, 0.25)' }}>
-                        <div className="text-xs font-bold text-[#5C341F] mb-1.5">Гарантированное снаряжение:</div>
+                      <div className="pt-2 border-t space-y-2" style={{ borderColor: 'rgba(201, 168, 76, 0.25)' }}>
+                        <div className="text-xs font-bold text-[#5C341F]">Гарантированное снаряжение:</div>
                         <div className="flex flex-wrap gap-1.5">
-                          {selectedClass.startingEquipment.fixed.map((item, idx) => (
-                            <span
-                              key={idx}
-                              className="px-2.5 py-1 rounded text-xs"
-                              style={{ background: 'rgba(245, 230, 200, 0.85)', border: '1px solid rgba(139, 105, 20, 0.25)', color: '#3D2012' }}
-                            >
-                              ✓ {item}
-                            </span>
-                          ))}
+                          {selectedClass.startingEquipment.fixed.map((item, idx) => {
+                            const placeholder = detectWeaponCategoryPlaceholder(item);
+                            if (!placeholder.needed) {
+                              return (
+                                <span
+                                  key={idx}
+                                  className="px-2.5 py-1 rounded text-xs"
+                                  style={{ background: 'rgba(245, 230, 200, 0.85)', border: '1px solid rgba(139, 105, 20, 0.25)', color: '#3D2012' }}
+                                >
+                                  ✓ {item}
+                                </span>
+                              );
+                            }
+                            const w1 = selectedCustomWeapons[`fixed_${idx}_0`] || getDefaultWeaponForCategory(placeholder.category, 0);
+                            const w2 = placeholder.count === 2
+                              ? (selectedCustomWeapons[`fixed_${idx}_1`] || getDefaultWeaponForCategory(placeholder.category, 1))
+                              : undefined;
+                            const availableWeapons = getWeaponsByCategory(placeholder.category);
+                            return (
+                              <div
+                                key={idx}
+                                className="w-full p-2.5 rounded-lg space-y-2"
+                                style={{ background: '#E8D3A2', border: '1.5px solid #5C341F', color: '#3D2012' }}
+                              >
+                                <div className="text-xs font-semibold text-[#3D2012]">
+                                  ✓ {resolveFixedEquipmentDisplay(item, w1, w2)}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  {Array.from({ length: placeholder.count }).map((_, slotIdx) => {
+                                    const pickerKey = `fixed_${idx}_${slotIdx}`;
+                                    const currentWeaponName = selectedCustomWeapons[pickerKey] || getDefaultWeaponForCategory(placeholder.category, slotIdx);
+                                    const currentWeaponData = findWeaponByName(currentWeaponName);
+                                    const isOpen = activeWeaponPickerKey === pickerKey;
+                                    return (
+                                      <div key={slotIdx} className="space-y-1">
+                                        <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-[#5C341F]">
+                                          <span className="flex items-center gap-1">
+                                            <CrossedSwordsIcon size={13} />
+                                            <span>{placeholder.count === 2 ? `Оружие ${slotIdx + 1}:` : 'Конкретное оружие:'}</span>
+                                          </span>
+                                          {currentWeaponData && (
+                                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[rgba(139,105,20,0.15)] text-[#3D2012]">
+                                              {currentWeaponData.damageDice} {currentWeaponData.damageType}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() => setActiveWeaponPickerKey(prev => (prev === pickerKey ? null : pickerKey))}
+                                          className="parchment-btn-secondary w-full py-1.5 px-2 text-xs flex items-center justify-between gap-1 rounded transition-colors cursor-pointer"
+                                          style={{ borderColor: '#C9A84C', background: 'rgba(251, 240, 220, 0.95)' }}
+                                        >
+                                          <span className="font-semibold text-[#3D2012] truncate">⚔️ {currentWeaponName}</span>
+                                          <span className="text-[10px] text-[#8B6914] shrink-0 font-medium">
+                                            {isOpen ? '▲ Свернуть' : '▼ Выбрать другое'}
+                                          </span>
+                                        </button>
+                                        {isOpen && (
+                                          <div
+                                            className="p-1.5 rounded-lg max-h-52 overflow-y-auto space-y-1 z-10 border shadow-md"
+                                            style={{ background: '#FAF2E4', borderColor: '#C9A84C' }}
+                                          >
+                                            <div className="text-[10px] uppercase tracking-wider font-bold text-[#8B6914] px-1 pb-1 border-b border-[rgba(201,168,76,0.3)]">
+                                              Доступно ({availableWeapons.length} видов):
+                                            </div>
+                                            <div className="space-y-0.5">
+                                              {availableWeapons.map(w => {
+                                                const isCurrent = w.name === currentWeaponName;
+                                                const isProf = isProficientWithWeapon(w, wizardProfText);
+                                                return (
+                                                  <button
+                                                    key={w.name}
+                                                    type="button"
+                                                    onClick={() => {
+                                                      setSelectedCustomWeapons(prev => ({ ...prev, [pickerKey]: w.name }));
+                                                      setActiveWeaponPickerKey(null);
+                                                    }}
+                                                    className={`w-full text-left p-1.5 rounded text-xs transition-colors flex items-center justify-between gap-1.5 cursor-pointer ${
+                                                      isCurrent ? 'bg-[#E8D3A2] font-bold border border-[#5C341F]' : 'hover:bg-[rgba(201,168,76,0.25)]'
+                                                    }`}
+                                                  >
+                                                    <div className="flex flex-col min-w-0">
+                                                      <span className="text-[#3D2012] truncate flex items-center gap-1.5">
+                                                        <span>{w.name}</span>
+                                                        {!isProf && (
+                                                          <span className="text-[9px] px-1 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-300 font-semibold shrink-0">
+                                                            Нет владения
+                                                          </span>
+                                                        )}
+                                                      </span>
+                                                      <span className="text-[10px] text-[#8B6914] truncate">
+                                                        {w.category} • {w.properties.join(', ') || 'Стандартное'}
+                                                      </span>
+                                                    </div>
+                                                    <div className="text-right shrink-0">
+                                                      <span className="text-[10px] font-mono font-bold text-[#5C341F] bg-[rgba(245,230,200,0.85)] px-1.5 py-0.5 rounded border border-[rgba(139,105,20,0.25)]">
+                                                        {w.damageDice} {w.damageType}
+                                                      </span>
+                                                    </div>
+                                                  </button>
+                                                );
+                                              })}
+                                            </div>
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     )}

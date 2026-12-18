@@ -12,8 +12,9 @@ import {
   EQUIPMENT_SLOTS,
   isOffHandBlocked,
   hasDualWielderFeat,
+  formatEffectBadge,
 } from '@/lib/equipment-types';
-import { findWeaponByName } from '@/data/dnd-weapons';
+import { findWeaponByName, isProficientWithWeapon, isProficientWithArmor } from '@/data/dnd-weapons';
 import { DND_COMPENDIUM_ITEMS } from '@/data/compendium/items';
 import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { SlotIcon } from './slot-icons';
@@ -109,7 +110,20 @@ const SLOT_PRESETS: Record<string, Partial<EquippedItem>[]> = {
   gloves: [
     { name: 'Рукавицы силы огра', description: 'Сила владельца становится 19, если она не была выше', rarity: 'Необычный', effects: [abilityMinEffect('СИЛ', 19)] },
     { name: 'Наручи защиты', bonusAC: 2, description: '+2 к КД (действует, если не носите доспех и щит)', rarity: 'Редкий' },
-    { name: 'Наручи лучника', description: '+2 к урону дальнобойным оружием', rarity: 'Необычный' },
+    {
+      name: 'Наручи лучника',
+      description: '+2 к урону дальнобойным оружием',
+      rarity: 'Необычный',
+      effects: [
+        {
+          id: '',
+          type: 'customTrait',
+          customName: 'Наручи лучника',
+          value: '+2 урона (дальн.)',
+          description: '+2 к броскам урона, совершаемым дальнобойным оружием',
+        },
+      ],
+    },
     { name: 'Перчатки ловкости вора', description: '+5 к проверкам Ловкости рук и вскрытия замков', rarity: 'Редкий' },
     { name: 'Перчатки плавания и лазания', description: 'Скорость плавания и лазания равна обычной скорости', rarity: 'Необычный' },
     { name: 'Кожаные боевые перчатки', description: 'Удобные перчатки с усиленными ладонями', weight: 1 },
@@ -158,42 +172,6 @@ const EFFECT_TYPES: { id: ItemEffectType; label: string; placeholder: string }[]
   { id: 'attackDamage', label: 'Атака и урон оружия (+X, комбо)', placeholder: '+1 или -1' },
 ];
 
-function formatEffectBadge(eff: ItemEffect): string {
-  const sign = typeof eff.value === 'number' && eff.value > 0 ? '+' : '';
-  switch (eff.type) {
-    case 'ac':
-      return `${sign}${eff.value} КД`;
-    case 'speed':
-      return `${sign}${eff.value} фт. Скор.`;
-    case 'hpMax':
-      return `${sign}${eff.value} Макс. HP`;
-    case 'attack':
-    case 'weaponAttack':
-      return `${sign}${eff.value} к попаданию`;
-    case 'damage':
-    case 'weaponDamage':
-      return `${sign}${eff.value} к урону оружия`;
-    case 'attackDamage':
-      return `${sign}${eff.value} к атаке/урону`;
-    case 'spellDC':
-      return `${sign}${eff.value} к Сл закл.`;
-    case 'spellAttack':
-      return `${sign}${eff.value} к атаке закл.`;
-    case 'spellDamage':
-      return `${sign}${eff.value} к урону закл.`;
-    case 'savingThrows':
-      return `${sign}${eff.value} ко всем спасам`;
-    case 'ability':
-      return `${eff.targetAbility || 'СИЛ'} ${sign}${eff.value}`;
-    case 'abilityMin':
-      return ` ≥ `;
-    case 'customTrait':
-      return `✦ ${eff.customName || eff.value || 'Особое свойство'}`;
-    default:
-      return `${eff.type}: ${eff.value}`;
-  }
-}
-
 export function EquipmentSlotModal({
   slotId,
   char,
@@ -208,6 +186,8 @@ export function EquipmentSlotModal({
   const [activeTab, setActiveTab] = useState<'compendium' | 'custom'>('compendium');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<string>('all');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [editingCustomId, setEditingCustomId] = useState<string | null>(null);
 
   // Custom Item Form State
   const [customName, setCustomName] = useState('');
@@ -217,6 +197,30 @@ export function EquipmentSlotModal({
   const [customIsShield, setCustomIsShield] = useState(slotId === 'offHand');
   const [customWeight, setCustomWeight] = useState<string>('');
   const [customEffects, setCustomEffects] = useState<ItemEffect[]>([]);
+
+  const handleStartEditCustom = (item: EquippedItem) => {
+    setEditingCustomId(item.id);
+    setCustomName(item.name || '');
+    setCustomDesc(item.description || '');
+    setCustomRarity(item.rarity || 'Свой предмет');
+    setCustomTwoHanded(Boolean(item.twoHanded));
+    setCustomIsShield(Boolean(item.isShield));
+    setCustomWeight(item.weight !== undefined ? String(item.weight) : '');
+    setCustomEffects((item.effects || []).map(eff => ({ ...eff })));
+    setConfirmDeleteId(null);
+    setActiveTab('custom');
+  };
+
+  const resetCustomForm = () => {
+    setEditingCustomId(null);
+    setCustomName('');
+    setCustomDesc('');
+    setCustomRarity('Обычный');
+    setCustomTwoHanded(false);
+    setCustomIsShield(slotId === 'offHand');
+    setCustomWeight('');
+    setCustomEffects([]);
+  };
 
   const handleAddEffect = () => {
     setCustomEffects(prev => [
@@ -376,7 +380,7 @@ export function EquipmentSlotModal({
           description: p.description,
           rarity: p.rarity,
           weight: p.weight,
-          effects: p.effects?.map((e, effIdx) => ({ ...e, id: `-preset--eff-` })),
+          effects: p.effects?.map((e, effIdx) => ({ ...e, id: `${slotId}-preset-${idx}-eff-${effIdx}` })),
         });
       });
     }
@@ -410,26 +414,58 @@ export function EquipmentSlotModal({
     onClose();
   };
 
-  // Saved custom items for this slot from persistent stash
+  // Saved custom items for this slot from persistent stash (filtered by searchQuery)
   const savedCustomItems = useMemo(() => {
     if (!char.customItems || !Array.isArray(char.customItems)) return [];
-    return char.customItems.filter(item => item && item.slot === slotId);
-  }, [char.customItems, slotId]);
+    const norm = (s: string) => s.toLowerCase().replace(/ё/g, 'е').trim();
+    const q = norm(searchQuery);
+    return char.customItems.filter(item => {
+      if (!item || item.slot !== slotId) return false;
+      if (!q) return true;
+      return (
+        norm(item.name || '').includes(q) ||
+        norm(item.description || '').includes(q) ||
+        norm(item.rarity || '').includes(q)
+      );
+    });
+  }, [char.customItems, slotId, searchQuery]);
 
-  // Handle custom item submission
+  // Combined proficiency text from character sheet for non-blocking proficiency indicators
+  const charProfText = useMemo(() => {
+    return char.otherProficienciesLanguages || '';
+  }, [char.otherProficienciesLanguages]);
+
+  const armorCategoryByName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of DND_COMPENDIUM_ITEMS) {
+      if (item.category === 'Доспех' && item.armor?.category) {
+        map.set(item.name, item.armor.category);
+      }
+    }
+    return map;
+  }, []);
+
+  // Handle custom item submission (create new or update existing)
   const handleCreateCustom = (e: React.FormEvent) => {
     e.preventDefault();
     if (!customName.trim()) return;
 
-    const validEffects = customEffects.filter(eff => {
+    const validEffects: ItemEffect[] = [];
+    for (const eff of customEffects) {
       if (eff.type === 'customTrait') {
-        return Boolean(eff.value || eff.customName || eff.description);
+        if (eff.value || eff.customName || eff.description) {
+          validEffects.push(eff);
+        }
+      } else {
+        const parsed = typeof eff.value === 'number' ? eff.value : parseInt(String(eff.value), 10);
+        if (!Number.isNaN(parsed)) {
+          validEffects.push({ ...eff, value: parsed });
+        }
       }
-      return typeof eff.value === 'number' || Boolean(eff.value);
-    });
+    }
 
     const newItem: EquippedItem = {
-      id: `custom-${Date.now()}`,
+      id: editingCustomId || `custom-${Date.now()}`,
       name: customName.trim(),
       slot: slotId,
       description: customDesc.trim() || undefined,
@@ -441,6 +477,7 @@ export function EquipmentSlotModal({
     };
 
     onEquip(slotId, newItem);
+    resetCustomForm();
     onClose();
   };
 
@@ -489,7 +526,7 @@ export function EquipmentSlotModal({
                 <span className="font-serif font-bold text-[#3D2012] truncate">{currentEquipped.name}</span>
                 {currentEquipped.bonusAC ? (
                   <span className="text-xs px-1.5 py-0.5 rounded bg-[#C9A84C]/30 font-bold text-[#3D2012]">
-                    +{currentEquipped.bonusAC} КД
+                    {slotId === 'armor' ? `КД ${currentEquipped.bonusAC}` : `+${currentEquipped.bonusAC} КД`}
                   </span>
                 ) : null}
                 {currentEquipped.twoHanded && (
@@ -550,7 +587,10 @@ export function EquipmentSlotModal({
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('custom')}
+            onClick={() => {
+              setEditingCustomId(null);
+              setActiveTab('custom');
+            }}
             className={`px-3 py-1.5 rounded text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 ${
               activeTab === 'custom'
                 ? 'bg-[#8B4513] text-[#F5E6C8] shadow-sm'
@@ -558,7 +598,7 @@ export function EquipmentSlotModal({
             }`}
           >
             <SparklesDndIcon size={14} />
-            <span>Свой предмет</span>
+            <span>{editingCustomId ? 'Редактирование предмета' : 'Свой предмет'}</span>
           </button>
         </div>
 
@@ -615,7 +655,7 @@ export function EquipmentSlotModal({
 
 
             {/* Saved custom items in character stash */}
-            {savedCustomItems.length > 0 && searchQuery.trim() === '' && (
+            {savedCustomItems.length > 0 && (
               <div className="mb-3 p-2.5 rounded-lg border border-[#C9A84C]/60 bg-[#EAD6B8]/40">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-[#3D2012] uppercase tracking-wider flex items-center gap-1.5">
@@ -676,31 +716,59 @@ export function EquipmentSlotModal({
                           )}
                         </div>
                         <div className="flex items-center gap-1.5 flex-shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleSelectEquip(item)}
-                            disabled={isCurrent}
-                            className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-all whitespace-nowrap ${
-                              isCurrent
-                                ? 'bg-[#C9A84C]/30 text-[#8B6914] cursor-default'
-                                : 'parchment-btn hover:brightness-105'
-                            }`}
-                          >
-                            {isCurrent ? 'Надето' : 'Экипировать'}
-                          </button>
-                          {onDeleteCustomItem && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (window.confirm(`Удалить предмет «${item.name}» из инвентаря персонажа?`)) {
-                                  onDeleteCustomItem(item.id);
-                                }
-                              }}
-                              className="p-1 rounded text-[#8B2500] hover:bg-[#8B2500]/15 transition-colors flex items-center justify-center"
-                              title="Удалить предмет навсегда"
-                            >
-                              <TrashBinIcon size={14} />
-                            </button>
+                          {confirmDeleteId === item.id ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onDeleteCustomItem?.(item.id);
+                                  setConfirmDeleteId(null);
+                                }}
+                                className="px-2 py-1 rounded text-[11px] font-bold bg-[#8B2500] text-[#F5E6C8] hover:brightness-110 transition-all whitespace-nowrap"
+                              >
+                                Удалить
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2 py-1 rounded text-[11px] font-semibold border border-[#C9A84C]/60 text-[#5C341F] hover:bg-[#C9A84C]/20 transition-all whitespace-nowrap"
+                              >
+                                Отмена
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleSelectEquip(item)}
+                                disabled={isCurrent}
+                                className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-all whitespace-nowrap ${
+                                  isCurrent
+                                    ? 'bg-[#C9A84C]/30 text-[#8B6914] cursor-default'
+                                    : 'parchment-btn hover:brightness-105'
+                                }`}
+                              >
+                                {isCurrent ? 'Надето' : 'Экипировать'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditCustom(item)}
+                                className="px-2 py-1 rounded text-[11px] font-semibold border border-[#C9A84C]/60 text-[#5C341F] hover:bg-[#C9A84C]/20 transition-colors whitespace-nowrap"
+                                title="Редактировать предмет"
+                              >
+                                ✎
+                              </button>
+                              {onDeleteCustomItem && (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(item.id)}
+                                  className="p-1 rounded text-[#8B2500] hover:bg-[#8B2500]/15 transition-colors flex items-center justify-center"
+                                  title="Удалить предмет навсегда"
+                                >
+                                  <TrashBinIcon size={14} />
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       </div>
@@ -735,7 +803,7 @@ export function EquipmentSlotModal({
                           </span>
                           {item.bonusAC !== undefined && (
                             <span className="text-[11px] px-1.5 py-0.5 rounded bg-[#C9A84C]/25 text-[#3D2012] font-semibold">
-                              +{item.bonusAC} КД
+                              {slotId === 'armor' ? `КД ${item.bonusAC}` : `+${item.bonusAC} КД`}
                             </span>
                           )}
                           {item.bonusSpeed !== undefined && (
@@ -766,6 +834,28 @@ export function EquipmentSlotModal({
                               {item.rarity}
                             </span>
                           )}
+                          {charProfText && (slotId === 'armor' || slotId === 'mainHand' || slotId === 'offHand') && (() => {
+                            let proficient = true;
+                            if (slotId === 'armor') {
+                              proficient = isProficientWithArmor(item.name, armorCategoryByName.get(item.name), charProfText, false);
+                            } else if (item.isShield) {
+                              proficient = isProficientWithArmor(item.name, 'Щит', charProfText, true);
+                            } else {
+                              const wDef = findWeaponByName(item.name);
+                              if (wDef) {
+                                proficient = isProficientWithWeapon(wDef, charProfText);
+                              }
+                            }
+                            return !proficient ? (
+                              <span
+                                className="text-[10px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-300 font-medium"
+                                title="У персонажа нет владения этим предметом (проверьте раздел «Владения»)"
+                              >
+                                <WarningSignIcon size={11} className="inline-block mr-1 align-[-1px]" />
+                                Нет владения
+                              </span>
+                            ) : null;
+                          })()}
                           {slotId === 'offHand' && (() => {
                             const wDef = findWeaponByName(item.name);
                             if (!wDef) return null;
@@ -888,29 +978,47 @@ export function EquipmentSlotModal({
 
             {slotId === 'mainHand' && (
               <div className="pt-0.5">
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-[#3D2012]">
-                  <input
-                    type="checkbox"
-                    checked={customTwoHanded}
-                    onChange={(e) => setCustomTwoHanded(e.target.checked)}
-                    className="rounded border-[#C9A84C] text-[#8B4513] focus:ring-[#C9A84C]"
-                  />
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={customTwoHanded}
+                  onClick={() => setCustomTwoHanded(prev => !prev)}
+                  className="flex items-center gap-2 cursor-pointer text-xs font-medium text-[#3D2012] text-left"
+                >
+                  <span
+                    className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] font-bold transition-colors shrink-0 ${
+                      customTwoHanded
+                        ? 'bg-[#8B4513] border-[#5C341F] text-[#FFE58F]'
+                        : 'bg-[#FBF0DC] border-[#C9A84C] text-transparent'
+                    }`}
+                  >
+                    ✓
+                  </span>
                   <span>Двуручное оружие (автоматически блокирует вторую руку)</span>
-                </label>
+                </button>
               </div>
             )}
 
             {slotId === 'offHand' && (
               <div className="pt-0.5">
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-[#3D2012]">
-                  <input
-                    type="checkbox"
-                    checked={customIsShield}
-                    onChange={(e) => setCustomIsShield(e.target.checked)}
-                    className="rounded border-[#C9A84C] text-[#8B4513] focus:ring-[#C9A84C]"
-                  />
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={customIsShield}
+                  onClick={() => setCustomIsShield(prev => !prev)}
+                  className="flex items-center gap-2 cursor-pointer text-xs font-medium text-[#3D2012] text-left"
+                >
+                  <span
+                    className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] font-bold transition-colors shrink-0 ${
+                      customIsShield
+                        ? 'bg-[#8B4513] border-[#5C341F] text-[#FFE58F]'
+                        : 'bg-[#FBF0DC] border-[#C9A84C] text-transparent'
+                    }`}
+                  >
+                    ✓
+                  </span>
                   <span>Считается щитом (+2 КД по правилам 5e)</span>
-                </label>
+                </button>
               </div>
             )}
 
@@ -1056,14 +1164,17 @@ export function EquipmentSlotModal({
                               />
                             ) : (
                               <input
-                                type="number"
-                                step={eff.type === 'speed' ? '5' : '1'}
-                                value={eff.value === undefined ? '' : eff.value}
-                                onChange={(e) =>
-                                  handleUpdateEffect(index, {
-                                    value: parseInt(e.target.value, 10) || 0,
-                                  })
-                                }
+                                type="text"
+                                inputMode="numeric"
+                                value={eff.value === undefined ? '' : String(eff.value)}
+                                onChange={(e) => {
+                                  const raw = e.target.value.trim();
+                                  if (raw === '' || raw === '-' || raw === '+') {
+                                    handleUpdateEffect(index, { value: raw });
+                                  } else if (/^[+-]?\d+$/.test(raw)) {
+                                    handleUpdateEffect(index, { value: parseInt(raw, 10) });
+                                  }
+                                }}
                                 placeholder={effTypeConfig.placeholder}
                                 className="parchment-input-boxed w-full text-xs py-1 px-2 rounded font-bold text-center"
                               />
@@ -1110,7 +1221,7 @@ export function EquipmentSlotModal({
                 className="parchment-btn px-4 py-1.5 text-xs rounded font-semibold flex items-center gap-1.5"
               >
                 <SparklesDndIcon size={14} />
-                <span>Создать и экипировать</span>
+                <span>{editingCustomId ? 'Сохранить и экипировать' : 'Создать и экипировать'}</span>
               </button>
             </div>
           </form>

@@ -1881,11 +1881,19 @@ export default function DnDCharacterSheet() {
   }, [showToast]);
 
   const handleToggleShield = useCallback((hasShield: boolean) => {
-    setChar(prev => ({
-      ...prev,
-      equippedShield: hasShield,
-      armorClass: null,
-    }));
+    setChar(prev => {
+      const nextSlots = { ...(prev.equippedSlots || {}) };
+      if (!hasShield) {
+        if (nextSlots.offHand?.isShield) delete nextSlots.offHand;
+        if (nextSlots.mainHand?.isShield) delete nextSlots.mainHand;
+      }
+      return {
+        ...prev,
+        equippedShield: hasShield,
+        equippedSlots: nextSlots,
+        armorClass: null,
+      };
+    });
     showToast('Щит', hasShield ? 'Щит экипирован (+2 КД)' : 'Щит убран');
   }, [showToast]);
 

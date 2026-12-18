@@ -184,13 +184,20 @@ export function toggleMainHandGrip(char: CharacterData): CharacterData {
   };
 
   // If switching to 2H grip, offHand is automatically cleared to enforce two-handed holding
+  const hadOffHandShield = Boolean(char.equippedSlots?.offHand?.isShield);
   if (nextGrip) {
     delete updatedSlots.offHand;
   }
 
+  const nextEquippedShield = nextGrip
+    ? Boolean(updatedSlots.mainHand?.isShield)
+    : char.equippedShield;
+
   return {
     ...char,
     equippedSlots: updatedSlots,
+    equippedShield: nextEquippedShield,
+    armorClass: nextGrip && hadOffHandShield ? null : char.armorClass,
   };
 }
 
@@ -243,17 +250,19 @@ export function equipItem(
   };
 
   // Synchronize legacy/sheet armor and shield fields
+  const hadShieldBefore = Boolean(char.equippedShield || char.equippedSlots?.offHand?.isShield || char.equippedSlots?.mainHand?.isShield);
+  const hasShieldAfter = Boolean(updatedSlots.offHand?.isShield || updatedSlots.mainHand?.isShield);
+
   if (slot === 'armor') {
     updated.equippedArmor = item.name;
     updated.armorClass = null; // Clear manual override so live AC calculation recalculates
   }
-  if (slot === 'offHand') {
-    updated.equippedShield = !!item.isShield;
-    updated.armorClass = null;
-  }
-
-  // Ensure shield is disabled if off-hand is empty
-  if (!updatedSlots.offHand) {
+  if (slot === 'offHand' || slot === 'mainHand') {
+    updated.equippedShield = hasShieldAfter;
+    if (slot === 'offHand' || hadShieldBefore !== hasShieldAfter) {
+      updated.armorClass = null;
+    }
+  } else if (!updatedSlots.offHand && !updatedSlots.mainHand?.isShield) {
     updated.equippedShield = false;
   }
 
@@ -267,6 +276,7 @@ export function unequipItem(
   const updatedSlots: Partial<Record<EquipmentSlotId, EquippedItem>> = {
     ...(char.equippedSlots || {}),
   };
+  const removedItem = updatedSlots[slot];
   delete updatedSlots[slot];
 
   const updated: CharacterData = {
@@ -279,8 +289,8 @@ export function unequipItem(
     updated.equippedArmor = '';
     updated.armorClass = null;
   }
-  if (slot === 'offHand') {
-    updated.equippedShield = false;
+  if (slot === 'offHand' || (slot === 'mainHand' && removedItem?.isShield)) {
+    updated.equippedShield = Boolean(updatedSlots.offHand?.isShield || updatedSlots.mainHand?.isShield);
     updated.armorClass = null;
   }
 
@@ -421,10 +431,13 @@ export function calculateEquipmentBonuses(char: CharacterData): EquipmentBonuses
     }
 
     // 2. Legacy / compendium fields
-    if (slotId !== 'armor' && slotId !== 'offHand') {
+    if (slotId !== 'armor' && slotId !== 'offHand' && !item.isShield) {
       if (typeof item.bonusAC === 'number') {
         acBonus += item.bonusAC;
       }
+    }
+    if (item.isShield && typeof item.bonusAC === 'number' && item.bonusAC > 2) {
+      acBonus += item.bonusAC - 2;
     }
     if (typeof item.bonusSpeed === 'number') {
       speedBonus += item.bonusSpeed;

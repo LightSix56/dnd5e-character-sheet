@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import type { CharacterData, AbilityName } from '@/lib/dnd-types';
+import { getAC, normalizeCharacterData, type CharacterData, type AbilityName } from '@/lib/dnd-types';
 import { isNamedCharacter } from '@/lib/character-validation';
 import {
   MysticCloudIcon,
@@ -259,16 +259,7 @@ function getCharHP(char: SavedCharacter): number {
 function getCharAC(char: SavedCharacter): number {
   const d = char.data;
   if (!d) return 10;
-  if (d.armorClass !== null && d.armorClass !== undefined && !isNaN(Number(d.armorClass))) {
-    return Number(d.armorClass);
-  }
-  const dex =
-    Number(d.abilityScores?.['ЛОВ'] ?? 10) +
-    Number(d.abilityBonuses?.['ЛОВ'] ?? 0) +
-    Number(d.asiBonuses?.['ЛОВ'] ?? 0);
-  const dexMod = Math.floor((dex - 10) / 2);
-  const shield = d.equippedShield ? 2 : 0;
-  return 10 + dexMod + shield;
+  return getAC(normalizeCharacterData(d));
 }
 
 interface StatPillInfo {

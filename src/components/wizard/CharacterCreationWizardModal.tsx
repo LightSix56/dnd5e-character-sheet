@@ -1378,9 +1378,12 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     // Armor and Shield detection (reacts dynamically to user-chosen starting equipment)
     let equippedArmor = '';
     let equippedShield = false;
-    const eqSource = (classEquipmentSummary || tmpl?.equipment || selectedClass.equipmentDefault || '').toLowerCase();
-    equippedArmor = eqSource.includes('кольчуга') ? 'Кольчуга' :
+    const eqSource = (classEquipmentSummary || tmpl?.equipment || selectedClass.equipmentDefault || '').toLowerCase().replace(/ё/g, 'е');
+    const isTortleRace = /тортл|tortle/i.test(selectedRace?.name || '');
+    equippedArmor = isTortleRace ? '' :
+                    eqSource.includes('кольчуга') ? 'Кольчуга' :
                     eqSource.includes('чешуйчат') ? 'Чешуйчатый доспех' :
+                    eqSource.includes('проклепан') ? 'Проклепанный кожаный доспех' :
                     eqSource.includes('кожан') ? 'Кожаный доспех' : '';
     equippedShield = eqSource.includes('щит');
 
@@ -5396,9 +5399,12 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                         const wisMod = finalAbilityScores.mods['МДР'];
                         let equippedArmor = '';
                         let equippedShield = false;
-                        const eqSource = (classEquipmentSummary || tmpl?.equipment || selectedClass.equipmentDefault || '').toLowerCase();
-                        equippedArmor = eqSource.includes('кольчуга') ? 'Кольчуга' :
+                        const eqSource = (classEquipmentSummary || tmpl?.equipment || selectedClass.equipmentDefault || '').toLowerCase().replace(/ё/g, 'е');
+                        const isTortleRace = /тортл|tortle/i.test(selectedRace?.name || '');
+                        equippedArmor = isTortleRace ? '' :
+                                        eqSource.includes('кольчуга') ? 'Кольчуга' :
                                         eqSource.includes('чешуйчат') ? 'Чешуйчатый доспех' :
+                                        eqSource.includes('проклепан') ? 'Проклепанный кожаный доспех' :
                                         eqSource.includes('кожан') ? 'Кожаный доспех' : '';
                         equippedShield = eqSource.includes('щит');
                         const hasDefenseFightingStyle = classChoicesConfig.needsFightingStyle && selectedFightingStyle === 'defense';

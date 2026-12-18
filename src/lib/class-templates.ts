@@ -4,14 +4,14 @@
 
 import { DND_COMPENDIUM_CLASSES, type CompendiumClass } from '../data/compendium/classes';
 import { ALL_SKILLS, type AbilityName } from './dnd-constants';
-import {
-  calcModifier,
-  createDefaultCharacter,
-  type Attack,
-  type CharacterData,
-  type SpellEntry,
-  type SpellSlotInfo,
-} from './dnd-types';
+import { calcModifier } from './character/stats';
+import { createDefaultCharacter } from './character/lifecycle';
+import type {
+  Attack,
+  CharacterData,
+  SpellEntry,
+  SpellSlotInfo,
+} from './character/types';
 
 export interface ClassTemplate {
   id: string;
@@ -251,6 +251,7 @@ export function applyClassTemplate(templateId: string): CharacterData {
 
   const char = createDefaultCharacter();
   char.className = template.name;
+  char.classId = template.id;
   char.hitDice = `1d${template.hitDieSize}`;
 
   // Ability scores from standard array

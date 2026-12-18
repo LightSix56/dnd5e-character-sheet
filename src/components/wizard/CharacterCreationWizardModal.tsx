@@ -1595,6 +1595,8 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     if (racialChoicesConfig?.needsFeat && selectedRacialFeat && featApp) {
       traitsList.push({
         id: `feat-${selectedRacialFeat.id}`,
+        canonicalId: selectedRacialFeat.id,
+        kind: 'feat',
         name: `Черта: ${selectedRacialFeat.name}${featApp.traitTitleSuffix}`,
         source: selectedRace?.name || 'Раса',
         summary: selectedRacialFeat.summary,
@@ -1697,6 +1699,8 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
       if (fs) {
         traitsList.push({
           id: `class-fighting-style-${fs.id}`,
+          canonicalId: `fighting-style-${fs.id}`,
+          kind: 'fighting-style',
           name: `Боевой стиль: ${fs.name}`,
           source: selectedClass.name,
           summary: fs.description,
@@ -2088,12 +2092,17 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
     const newChar: CharacterData = {
       name: charName.trim() || 'Герой',
       className: selectedClass.name,
+      classId: selectedClass.id,
       level: 1,
       background: selectedBackground.name,
+      backgroundId: selectedBackground.id,
       playerName: playerName.trim(),
       race: selectedRace?.name || '',
+      raceId: selectedRace?.id,
       subrace: selectedSubrace?.name || '',
+      subraceId: selectedSubrace?.id,
       subclass: (selectedClass.subclassLevel === 1 && selectedSubclass) ? selectedSubclass.name : '',
+      subclassId: (selectedClass.subclassLevel === 1 && selectedSubclass) ? selectedSubclass.id : undefined,
       alignment,
       experiencePoints: 0,
       inspiration: false,
@@ -5684,6 +5693,8 @@ export function CharacterCreationWizardModal({ isOpen, onClose, onComplete }: Ch
                           hasDefenseFightingStyle,
                           isDraconicSorcerer,
                           raceName: selectedRace?.name,
+                          raceId: selectedRace?.id,
+                          classId: selectedClass.id,
                         });
                       })()}
                     </div>

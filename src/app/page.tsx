@@ -18,6 +18,12 @@ import {
   normalizeCharacterData, serializeCharacterForExport,
 } from '@/lib/dnd-types';
 import { createClient } from '@/lib/supabase/client';
+import {
+  getEffectiveClassId,
+  isClass,
+  resolveSubclassId,
+  resolveTraitCanonicalId,
+} from '@/lib/canonical-ids';
 import { copyToClipboard } from '@/lib/utils';
 import { isNamelessCharacter } from '@/lib/character-validation';
 import type { User } from '@supabase/supabase-js';
@@ -1366,19 +1372,17 @@ export default function DnDCharacterSheet() {
 
       // Set subclass if chosen
       let updatedSubclass = prev.subclass;
+      let updatedSubclassId = prev.subclassId;
       if (entry.newSubclass) {
         updatedSubclass = entry.newSubclass;
+        updatedSubclassId = entry.newSubclassId ?? resolveSubclassId(entry.newSubclass, getEffectiveClassId(prev));
       }
 
       // Third-casters (Eldritch Knight / Arcane Trickster) unlock INT spellcasting at level 3
       let updatedSpellcastingAbility = prev.spellcastingAbility;
       let updatedSpellcastingClass = prev.spellcastingClass;
-      const effSubLower = (updatedSubclass || '').toLowerCase();
-      const isThirdCasterSub =
-        effSubLower.includes('мистический рыцарь') ||
-        effSubLower.includes('eldritch knight') ||
-        effSubLower.includes('мистический ловкач') ||
-        effSubLower.includes('arcane trickster');
+      const effectiveSubId = updatedSubclassId ?? resolveSubclassId(updatedSubclass, getEffectiveClassId(prev));
+      const isThirdCasterSub = effectiveSubId === 'eldritch-knight' || effectiveSubId === 'arcane-trickster';
       if (isThirdCasterSub && !updatedSpellcastingAbility) {
         updatedSpellcastingAbility = 'ИНТ';
         if (!updatedSpellcastingClass) {
@@ -1388,7 +1392,7 @@ export default function DnDCharacterSheet() {
 
       // Update spell slots if caster
       let updatedSpellSlots = { ...prev.spellSlots };
-      const isWarlockClass = normalizeClassName(prev.className) === 'Колдун';
+      const isWarlockClass = isClass(prev, 'warlock');
       if (entry.spellSlotsGained) {
         if (isWarlockClass) {
           // Warlock pact magic slots all upgrade together into a single circle
@@ -1489,6 +1493,7 @@ export default function DnDCharacterSheet() {
         hpCurrent: newHP,
         hitDice: newHitDice,
         subclass: updatedSubclass,
+        subclassId: updatedSubclassId,
         spellcastingAbility: updatedSpellcastingAbility,
         spellcastingClass: updatedSpellcastingClass,
         asiBonuses: newAsi,
@@ -1571,16 +1576,15 @@ export default function DnDCharacterSheet() {
 
       // Revert subclass if set at this level
       let updatedSubclass = prev.subclass;
+      let updatedSubclassId = prev.subclassId;
       let updatedSpellcastingAbility = prev.spellcastingAbility;
       let updatedSpellcastingClass = prev.spellcastingClass;
       if (last?.newSubclass && prev.subclass === last.newSubclass) {
         updatedSubclass = '';
-        const revertedSub = last.newSubclass.toLowerCase();
+        updatedSubclassId = undefined;
+        const revertedSubId = last.newSubclassId ?? resolveSubclassId(last.newSubclass, getEffectiveClassId(prev));
         if (
-          (revertedSub.includes('мистический рыцарь') ||
-            revertedSub.includes('eldritch knight') ||
-            revertedSub.includes('мистический ловкач') ||
-            revertedSub.includes('arcane trickster')) &&
+          (revertedSubId === 'eldritch-knight' || revertedSubId === 'arcane-trickster') &&
           prev.spellcastingAbility === 'ИНТ'
         ) {
           updatedSpellcastingAbility = '';
@@ -1589,8 +1593,8 @@ export default function DnDCharacterSheet() {
       }
 
       // Revert spell slots
-      const sub = (prev.subclass || '').toLowerCase();
-      const isThirdCaster = sub.includes('мистический рыцарь') || sub.includes('eldritch knight') || sub.includes('мистический ловкач') || sub.includes('arcane trickster');
+      const prevSubId = prev.subclassId ?? resolveSubclassId(prev.subclass, getEffectiveClassId(prev));
+      const isThirdCaster = prevSubId === 'eldritch-knight' || prevSubId === 'arcane-trickster';
       const prevSlots = isThirdCaster ? getThirdCasterSpellSlots(newLevel) : getSpellSlotsForClassLevel(prev.className, newLevel);
       let updatedSpellSlots = { ...prev.spellSlots };
       if (prevSlots) {
@@ -1687,6 +1691,7 @@ export default function DnDCharacterSheet() {
         hpCurrent: Math.min(prev.hpCurrent, newHP),
         hitDice: newHitDice,
         subclass: updatedSubclass,
+        subclassId: updatedSubclassId,
         spellcastingAbility: updatedSpellcastingAbility,
         spellcastingClass: updatedSpellcastingClass,
         asiBonuses: newAsi,
@@ -1841,6 +1846,7 @@ export default function DnDCharacterSheet() {
     setChar(prev => {
       const updated = { ...prev };
       updated.className = cls.name;
+      updated.classId = cls.id;
       updated.hitDice = `1d${cls.hitDieSize}`;
       const newSaves = { 'СИЛ': false, 'ЛОВ': false, 'ТЕЛ': false, 'ИНТ': false, 'МДР': false, 'ХАР': false };
       for (const prof of cls.savingThrowProfs) {
@@ -1854,8 +1860,9 @@ export default function DnDCharacterSheet() {
       if (applyScores && cls.recommendedScores) {
         updated.abilityScores = { ...cls.recommendedScores };
       }
-      if (prev.className !== cls.name) {
+      if (prev.className !== cls.name || prev.classId !== cls.id) {
         updated.subclass = '';
+        updated.subclassId = undefined;
       }
       return updated;
     });
@@ -1879,17 +1886,22 @@ export default function DnDCharacterSheet() {
 
   const handleSelectSubclass = useCallback((subclass: CompendiumSubclass) => {
     setChar(prev => {
-      const updated = { ...prev, subclass: subclass.name };
+      const updated = { ...prev, subclass: subclass.name, subclassId: subclass.id };
       const existingNames = new Set((updated.traitsList || []).map(t => t.name.toLowerCase()));
       const newItems: TraitItem[] = subclass.features
         .filter(f => f.level <= prev.level && !existingNames.has(f.name.toLowerCase()))
-        .map(f => ({
-          id: `subclass-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-          name: f.name,
-          source: `Подкласс: ${subclass.name} (${f.level} ур.)`,
-          summary: f.name,
-          description: f.description,
-        }));
+        .map(f => {
+          const canonicalId = resolveTraitCanonicalId(f.name);
+          return {
+            id: `subclass-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+            ...(canonicalId ? { canonicalId } : {}),
+            kind: 'subclass-feature',
+            name: f.name,
+            source: `Подкласс: ${subclass.name} (${f.level} ур.)`,
+            summary: f.name,
+            description: f.description,
+          };
+        });
       if (newItems.length > 0) {
         updated.traitsList = [...(updated.traitsList || []), ...newItems];
       }

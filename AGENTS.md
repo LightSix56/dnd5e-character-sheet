@@ -13,7 +13,7 @@ This block is written and re-added by next dev — verify at node_modules/next/d
 Лист персонажа D&D 5e на русском: создание (визард), прокачка, снаряжение, заклинания,
 компендиум, экспорт в PDF/DOCX, ссылки для показа. Next.js 16, React 19, Supabase, Tailwind.
 
-Работает в паре с сайтом мастера `../dnd-ai-master`. Оба сайта ходят в **одну базу Supabase**
+Работает в паре с сайтом мастера `../ai_master_n_battle` (оба используют общую библиотеку `../dnd-shared`). Оба сайта ходят в **одну базу Supabase**
 (проект `npcayouvvwjaqxqgxqxc`, eu-central-1).
 
 ## Архитектура
@@ -36,7 +36,14 @@ This block is written and re-added by next dev — verify at node_modules/next/d
 - `npm run test:e2e` — Playwright (`e2e/`; Edge, iPhone 14, Pixel 7).
 - `npx tsc --noEmit` и `npx eslint .` — должны проходить без ошибок.
 - Dev-сервер (`next dev` / `next start`) не запускать без просьбы пользователя.
-- Если установлен `graphify`, им удобно искать связи (`graphify query "<имя>"`) и после правок обновлять граф (`graphify update .`). Не обязателен.
+
+## Граф кода (graphify)
+
+`graphify-out/` — локальный граф кода этого проекта. Обновляется автоматически после коммита и слияния (`.git/hooks/post-commit`, `.git/hooks/post-merge`). Если папки нет или коммит `Built from commit` в `graphify-out/GRAPH_REPORT.md` не совпадает с `git rev-parse HEAD`, обновить вручную: `graphify update .` (без LLM, только AST).
+
+- В начале новой сессии при разведке незнакомой части проекта **сначала** использовать граф вместо обхода папок и чтения десятков файлов: `graphify-out/GRAPH_REPORT.md` (карта модулей и хабов) и `graphify query "<вопрос>" --budget 1500`.
+- `graphify explain "<функция>"` и `graphify affected "<функция>"` — файл со строкой, кто вызывает, кого вызывает и что заденет правка; перед изменением сверять с `Grep` и читать целевые строки.
+- Граф не видит вызовы из внешних пакетов (`dnd-shared` и др.) и динамические обращения; для точных выводов читать код.
 
 ## Инфраструктура и Git
 

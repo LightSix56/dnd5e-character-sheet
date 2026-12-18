@@ -1061,6 +1061,8 @@ export function buildFeatApplicationResult(
       if (fs) {
         extraTraits.push({
           id: `feat-fs-${fs.id}`,
+          canonicalId: `fighting-style-${fs.id}`,
+          kind: 'fighting-style',
           name: `Боевой стиль: ${fs.name}`,
           source: `Черта: ${feat.name}`,
           summary: fs.description,
@@ -1149,6 +1151,8 @@ export function buildFeatApplicationResult(
         names.push(m.name);
         extraTraits.push({
           id: `feat-maneuver-${m.id}`,
+          canonicalId: `maneuver-${m.id}`,
+          kind: 'maneuver',
           name: `Приём (черта): ${m.name}`,
           source: `Черта: ${feat.name}`,
           summary: m.description,
@@ -1171,6 +1175,8 @@ export function buildFeatApplicationResult(
         names.push(mm.name);
         extraTraits.push({
           id: `feat-metamagic-${mm.id}`,
+          canonicalId: `metamagic-${mm.id}`,
+          kind: 'metamagic',
           name: `Метамагия (черта): ${mm.name}`,
           source: `Черта: ${feat.name}`,
           summary: `${mm.cost}. ${mm.description}`,
@@ -1193,6 +1199,8 @@ export function buildFeatApplicationResult(
         names.push(inv.name);
         extraTraits.push({
           id: `feat-invocation-${inv.id}`,
+          canonicalId: `invocation-${inv.id}`,
+          kind: 'invocation',
           name: `Воззвание (черта): ${inv.name}`,
           source: `Черта: ${feat.name}`,
           summary: inv.description,

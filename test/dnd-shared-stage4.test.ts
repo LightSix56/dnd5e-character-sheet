@@ -175,7 +175,7 @@ test('dnd-shared stage 4: dnd-types.ts adapts CONDITIONS (15) from dnd-shared/co
   assert.equal(isConditionIncapacitating('paralyzed'), true);
 
   const typesSrc = fs.readFileSync(
-    path.join(process.cwd(), 'src/lib/dnd-types.ts'),
+    path.join(process.cwd(), 'src/lib/character/types.ts'),
     'utf8'
   );
   assert.match(typesSrc, /from\s+['"]dnd-shared\/conditions['"]/);

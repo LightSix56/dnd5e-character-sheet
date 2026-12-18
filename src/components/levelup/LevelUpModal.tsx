@@ -17,6 +17,12 @@ import {
   getHitDiceNotation,
 } from '@/lib/dnd-types';
 import {
+  getEffectiveClassId,
+  hasFeat,
+  resolveFightingStyleId,
+  resolveSubclassId,
+} from '@/lib/canonical-ids';
+import {
   getClassFeaturesForLevel,
   getClassSubclassLevel,
   getSubclassesForClass,
@@ -116,17 +122,7 @@ export const LevelUpModal = React.memo(function LevelUpModal({
   );
 
   // Tough feat bonus (+2 HP per level, +2*char.level retroactive if taken now)
-  const hasTough = (char.traitsList || []).some(t => {
-    const id = (t.id || '').toLowerCase();
-    const name = (t.name || '').toLowerCase();
-    return (
-      id === 'tough' ||
-      id.includes('feat-tough') ||
-      name.includes('крепк') ||
-      name.includes('живучий') ||
-      name.includes('tough')
-    );
-  });
+  const hasTough = hasFeat(char, 'tough');
 
   // Racial HP bonus (Hill Dwarf: +1 HP per level)
   const racialHPBonus = getRacialHPBonusPerLevel(char.race, char.subrace);
@@ -180,14 +176,12 @@ export const LevelUpModal = React.memo(function LevelUpModal({
 
   // Third-caster check
   const isThirdCaster = useMemo(() => {
-    const s = effectiveSubclass.toLowerCase();
-    return (
-      s.includes('мистический рыцарь') ||
-      s.includes('eldritch knight') ||
-      s.includes('мистический ловкач') ||
-      s.includes('arcane trickster')
-    );
-  }, [effectiveSubclass]);
+    const subId =
+      currentSubclassObj?.id ??
+      (isSubclassChoice ? undefined : char.subclassId) ??
+      resolveSubclassId(effectiveSubclass, getEffectiveClassId(char));
+    return subId === 'eldritch-knight' || subId === 'arcane-trickster';
+  }, [currentSubclassObj, isSubclassChoice, char, effectiveSubclass]);
 
   const newSpellSlots = useMemo(() => {
     if (isThirdCaster) {
@@ -567,11 +561,16 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       },
       level: newLevel,
       race: char.race,
+      raceId: char.raceId,
       subrace: char.subrace,
+      subraceId: char.subraceId,
       className: char.className,
+      classId: char.classId,
       armorProficiencies: [char.otherProficienciesLanguages || ''],
       existingFeatNames: (char.traitsList || []).map(t => t.name),
+      existingFeatIds: (char.traitsList || []).map(t => t.canonicalId).filter((id): id is string => Boolean(id)),
       background: char.background,
+      backgroundId: char.backgroundId,
       canCastSpells: isCasterAtNewLevel,
     });
   }, [char, selectedFeat, newLevel, isCasterAtNewLevel]);
@@ -1257,8 +1256,11 @@ export const LevelUpModal = React.memo(function LevelUpModal({
         f => f.id === selectedFightingStyle
       );
       if (fs) {
+        const canonicalStyleId = resolveFightingStyleId(fs.id) ?? resolveFightingStyleId(fs.name) ?? `fighting-style-${fs.id}`;
         addedTraits.push({
           id: `fighting-style-${fs.id}`,
+          canonicalId: canonicalStyleId,
+          kind: 'fighting-style',
           name: `Боевой стиль: ${fs.name}`,
           source: `${char.className || 'Класс'} (${newLevel} ур.)`,
           summary: fs.description,
@@ -1655,6 +1657,8 @@ export const LevelUpModal = React.memo(function LevelUpModal({
       featName = `${selectedFeat.name}${featApp.traitTitleSuffix}`;
       addedTraits.push({
         id: `feat-${newLevel}-${Math.random().toString(36).slice(2, 8)}`,
+        canonicalId: selectedFeat.id,
+        kind: 'feat',
         name: featName,
         source: `Черта (${newLevel} ур.)`,
         summary: selectedFeat.summary,
@@ -2063,13 +2067,24 @@ export const LevelUpModal = React.memo(function LevelUpModal({
           ? [asiAbility1, asiAbility2]
           : null,
       selectedFeat: featName,
+      selectedFeatId: isASI && asiChoice === 'feat' && selectedFeat ? selectedFeat.id : undefined,
       featAbilityBonus: isASI && asiChoice === 'feat' ? featBonusStat : undefined,
       newSubclass:
         isSubclassChoice && chosenSubclass ? chosenSubclass : undefined,
+      newSubclassId:
+        isSubclassChoice && chosenSubclass
+          ? (currentSubclassObj?.id ?? resolveSubclassId(chosenSubclass, getEffectiveClassId(char)))
+          : undefined,
       selectedFightingStyle:
         choicesConfig.needsFightingStyle && selectedFightingStyle
           ? selectedFightingStyle
           : featApp?.fightingStyleId || undefined,
+      selectedFightingStyleId:
+        choicesConfig.needsFightingStyle && selectedFightingStyle
+          ? (resolveFightingStyleId(selectedFightingStyle) ?? `fighting-style-${selectedFightingStyle}`)
+          : featApp?.fightingStyleId
+            ? (resolveFightingStyleId(featApp.fightingStyleId) ?? `fighting-style-${featApp.fightingStyleId}`)
+            : undefined,
       addedTraits,
       swappedOutTraits: swappedOutTraits.length > 0 ? swappedOutTraits : undefined,
       spellSlotsGained: newSpellSlots || undefined,

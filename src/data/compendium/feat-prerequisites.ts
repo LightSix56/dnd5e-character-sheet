@@ -1,15 +1,27 @@
 import { CompendiumFeat } from './feats';
+import {
+  resolveClassId,
+  resolveFeatId,
+  resolveRaceId,
+  resolveSubraceId,
+  stripRaceEditionSuffix,
+} from '@/lib/canonical-ids';
 
 export interface CharacterPrereqContext {
   stats?: Record<string, number>;
   level?: number;
   race?: string;
+  raceId?: string;
   subrace?: string;
+  subraceId?: string;
   className?: string;
+  classId?: string;
   armorProficiencies?: string[];
   canCastSpells?: boolean;
   existingFeatNames?: string[];
+  existingFeatIds?: string[];
   background?: string;
+  backgroundId?: string;
 }
 
 export interface PrerequisiteCheckResult {
@@ -100,6 +112,10 @@ export function checkFeatPrerequisites(
     }
   }
 
+  const resolvedClassId = context.classId ?? resolveClassId(context.className);
+  const resolvedRaceId = stripRaceEditionSuffix(context.raceId ?? resolveRaceId(context.race));
+  const resolvedSubraceId = context.subraceId ?? resolveSubraceId(context.subrace, context.race);
+
   // 3. Spellcasting Ability
   if (
     lowerPrereq.includes('способность накладывать хотя бы одно заклинание') ||
@@ -107,17 +123,13 @@ export function checkFeatPrerequisites(
     lowerPrereq.includes('магия договора')
   ) {
     let canCast = context.canCastSpells;
-    if (canCast === undefined && context.className) {
-      const cls = context.className.toLowerCase();
+    if (canCast === undefined && (context.classId || context.className)) {
       const charLevel = context.level ?? 1;
-      const lvl1Casters = [
-        'волшебник', 'чародей', 'колдун', 'жрец', 'друид', 'бард', 'изобретатель',
-        'wizard', 'sorcerer', 'warlock', 'cleric', 'druid', 'bard', 'artificer'
-      ];
-      const lvl2Casters = ['паладин', 'следопыт', 'paladin', 'ranger'];
-      if (lvl1Casters.some(c => cls.includes(c))) {
+      const lvl1Casters = new Set(['wizard', 'sorcerer', 'warlock', 'cleric', 'druid', 'bard', 'artificer']);
+      const lvl2Casters = new Set(['paladin', 'ranger']);
+      if (resolvedClassId && lvl1Casters.has(resolvedClassId)) {
         canCast = true;
-      } else if (lvl2Casters.some(c => cls.includes(c))) {
+      } else if (resolvedClassId && lvl2Casters.has(resolvedClassId)) {
         canCast = charLevel >= 2;
       } else {
         canCast = false;
@@ -169,8 +181,8 @@ export function checkFeatPrerequisites(
   // 4.1. Martial Weapon Proficiency
   if (lowerPrereq.includes('воинским оружием') || lowerPrereq.includes('воинское оружие')) {
     const profs = context.armorProficiencies || [];
-    const martialClasses = ['воин', 'паладин', 'следопыт', 'варвар', 'fighter', 'paladin', 'ranger', 'barbarian'];
-    const isMartialClass = context.className && martialClasses.some(c => context.className!.toLowerCase().includes(c));
+    const martialClasses = new Set(['fighter', 'paladin', 'ranger', 'barbarian', 'alt-barbarian']);
+    const isMartialClass = Boolean(resolvedClassId && martialClasses.has(resolvedClassId));
     const hasMartialInProfs = profs.some(p => /воинск|martial/i.test(p));
     const hasBg = context.background && /великаний подкидыш/i.test(context.background);
 
@@ -188,8 +200,7 @@ export function checkFeatPrerequisites(
     // Already checked under chained feats or level if chained
   }
   if (lowerPrereq.includes('чародей, волшебник или предыстория «маг высшего волшебства»')) {
-    const cls = (context.className || '').toLowerCase();
-    const isMage = cls.includes('чародей') || cls.includes('волшебник') || cls.includes('sorcerer') || cls.includes('wizard');
+    const isMage = resolvedClassId === 'sorcerer' || resolvedClassId === 'wizard';
     const bg = (context.background || '').toLowerCase();
     const hasBg = bg.includes('маг высшего волшебства') || bg.includes('mage of high sorcery');
     if (!isMage && !hasBg) {
@@ -201,8 +212,7 @@ export function checkFeatPrerequisites(
     }
   }
   if (lowerPrereq.includes('воин или паладин или предыстория «соламнийский рыцарь»')) {
-    const cls = (context.className || '').toLowerCase();
-    const isWarrior = cls.includes('воин') || cls.includes('паладин') || cls.includes('fighter') || cls.includes('paladin');
+    const isWarrior = resolvedClassId === 'fighter' || resolvedClassId === 'paladin';
     const bg = (context.background || '').toLowerCase();
     const hasBg = bg.includes('соламнийский рыцарь') || bg.includes('knight of solamnia');
     if (!isWarrior && !hasBg) {
@@ -215,11 +225,9 @@ export function checkFeatPrerequisites(
   }
 
   // 5. Racial Restrictions
-  const fullRaceStr = `${context.race || ''} ${context.subrace || ''}`.toLowerCase();
-
-  if (context.race) {
+  if (context.raceId || context.race) {
     if (lowerPrereq.includes('эльф (дроу)')) {
-      if (!fullRaceStr.includes('дроу') && !fullRaceStr.includes('drow')) {
+      if (resolvedSubraceId !== 'drow') {
         return {
           satisfied: false,
           unmetReason: 'Требуется раса: Дроу (тёмный эльф)',
@@ -227,7 +235,7 @@ export function checkFeatPrerequisites(
         };
       }
     } else if (lowerPrereq.includes('эльф (высший)')) {
-      if (!fullRaceStr.includes('высш') && !fullRaceStr.includes('high')) {
+      if (resolvedSubraceId !== 'elf-high' && resolvedSubraceId !== 'high-elf') {
         return {
           satisfied: false,
           unmetReason: 'Требуется раса: Высший эльф',
@@ -235,7 +243,7 @@ export function checkFeatPrerequisites(
         };
       }
     } else if (lowerPrereq.includes('эльф (лесной)')) {
-      if (!fullRaceStr.includes('лесн') && !fullRaceStr.includes('wood')) {
+      if (resolvedSubraceId !== 'wood-elf') {
         return {
           satisfied: false,
           unmetReason: 'Требуется раса: Лесной эльф',
@@ -243,7 +251,7 @@ export function checkFeatPrerequisites(
         };
       }
     } else if (lowerPrereq.includes('эльф или полуэльф')) {
-      if (!fullRaceStr.includes('эльф') && !fullRaceStr.includes('elf')) {
+      if (resolvedRaceId !== 'elf' && resolvedRaceId !== 'half-elf' && resolvedRaceId !== 'astral-elf') {
         return {
           satisfied: false,
           unmetReason: 'Требуется раса: Эльф или Полуэльф',
@@ -251,7 +259,7 @@ export function checkFeatPrerequisites(
         };
       }
     } else if (lowerPrereq.startsWith('эльф') && !lowerPrereq.includes('полуэльф')) {
-      if (!fullRaceStr.includes('эльф') || fullRaceStr.includes('полуэльф')) {
+      if (resolvedRaceId !== 'elf' && resolvedRaceId !== 'astral-elf') {
         return {
           satisfied: false,
           unmetReason: 'Требуется раса: Эльф',
@@ -259,10 +267,8 @@ export function checkFeatPrerequisites(
         };
       }
     } else if (lowerPrereq.includes('дварф или маленькая раса')) {
-      const isSmallOrDwarf =
-        fullRaceStr.includes('дварф') || fullRaceStr.includes('дворф') || fullRaceStr.includes('dwarf') ||
-        fullRaceStr.includes('полурослик') || fullRaceStr.includes('гном') || fullRaceStr.includes('кобольд') || fullRaceStr.includes('гоблин');
-      if (!isSmallOrDwarf) {
+      const smallOrDwarfRaces = new Set(['dwarf', 'halfling', 'gnome', 'kobold', 'goblin', 'fairy', 'autognome']);
+      if (!smallOrDwarfRaces.has(resolvedRaceId)) {
         return {
           satisfied: false,
           unmetReason: 'Требуется: Дварф или Маленькая раса',
@@ -270,7 +276,7 @@ export function checkFeatPrerequisites(
         };
       }
     } else if (lowerPrereq.includes('дварф')) {
-      if (!fullRaceStr.includes('дварф') && !fullRaceStr.includes('дворф') && !fullRaceStr.includes('dwarf')) {
+      if (resolvedRaceId !== 'dwarf') {
         return {
           satisfied: false,
           unmetReason: 'Требуется раса: Дварф',
@@ -278,7 +284,7 @@ export function checkFeatPrerequisites(
         };
       }
     } else if (lowerPrereq.includes('полурослик')) {
-      if (!fullRaceStr.includes('полурослик') && !fullRaceStr.includes('halfling')) {
+      if (resolvedRaceId !== 'halfling') {
         return {
           satisfied: false,
           unmetReason: 'Требуется раса: Полурослик',
@@ -286,7 +292,7 @@ export function checkFeatPrerequisites(
         };
       }
     } else if (lowerPrereq.includes('гном (глубинный гном)')) {
-      if (!fullRaceStr.includes('глубин') && !fullRaceStr.includes('свирф')) {
+      if (resolvedSubraceId !== 'deep-gnome' && resolvedRaceId !== 'deep-gnome') {
         return {
           satisfied: false,
           unmetReason: 'Требуется раса: Глубинный гном (Свирфнеблин)',
@@ -294,7 +300,7 @@ export function checkFeatPrerequisites(
         };
       }
     } else if (lowerPrereq.includes('гном')) {
-      if (!fullRaceStr.includes('гном') && !fullRaceStr.includes('gnome')) {
+      if (resolvedRaceId !== 'gnome' && resolvedRaceId !== 'deep-gnome') {
         return {
           satisfied: false,
           unmetReason: 'Требуется раса: Гном',
@@ -302,7 +308,7 @@ export function checkFeatPrerequisites(
         };
       }
     } else if (lowerPrereq.includes('драконорождённый')) {
-      if (!fullRaceStr.includes('дракон') && !fullRaceStr.includes('dragonborn')) {
+      if (resolvedRaceId !== 'dragonborn') {
         return {
           satisfied: false,
           unmetReason: 'Требуется раса: Драконорождённый',
@@ -310,7 +316,7 @@ export function checkFeatPrerequisites(
         };
       }
     } else if (lowerPrereq.includes('тифлинг')) {
-      if (!fullRaceStr.includes('тифлинг') && !fullRaceStr.includes('tiefling')) {
+      if (resolvedRaceId !== 'tiefling') {
         return {
           satisfied: false,
           unmetReason: 'Требуется раса: Тифлинг',
@@ -318,8 +324,7 @@ export function checkFeatPrerequisites(
         };
       }
     } else if (lowerPrereq.includes('полуэльф, полуорк или человек')) {
-      const ok = fullRaceStr.includes('полуэльф') || fullRaceStr.includes('полуорк') || fullRaceStr.includes('человек') || fullRaceStr.includes('human');
-      if (!ok) {
+      if (resolvedRaceId !== 'half-elf' && resolvedRaceId !== 'half-orc' && resolvedRaceId !== 'human') {
         return {
           satisfied: false,
           unmetReason: 'Требуется: Полуэльф, Полуорк или Человек',
@@ -327,7 +332,7 @@ export function checkFeatPrerequisites(
         };
       }
     } else if (lowerPrereq.includes('полуорк')) {
-      if (!fullRaceStr.includes('полуорк') && !fullRaceStr.includes('half-orc')) {
+      if (resolvedRaceId !== 'half-orc') {
         return {
           satisfied: false,
           unmetReason: 'Требуется раса: Полуорк',
@@ -339,12 +344,20 @@ export function checkFeatPrerequisites(
 
   // 6. Chained Feats Check (e.g. "черта «...»")
   const featNameMatch = prereq.match(/черта\s*[«"]([^»"]+)[»"]/i);
-  if (featNameMatch && context.existingFeatNames) {
+  if (featNameMatch && (context.existingFeatIds || context.existingFeatNames)) {
     const requiredFeatName = featNameMatch[1].toLowerCase();
-    const hasIt = context.existingFeatNames.some(
-      n => n.toLowerCase().includes(requiredFeatName) || requiredFeatName.includes(n.toLowerCase())
+    const requiredFeatId = resolveFeatId(requiredFeatName);
+    const hasById = Boolean(
+      requiredFeatId &&
+      (context.existingFeatIds?.includes(requiredFeatId) ||
+        context.existingFeatNames?.some(n => resolveFeatId(n) === requiredFeatId))
     );
-    if (!hasIt) {
+    const hasByName = Boolean(
+      context.existingFeatNames?.some(
+        n => n.toLowerCase().includes(requiredFeatName) || requiredFeatName.includes(n.toLowerCase())
+      )
+    );
+    if (!hasById && !hasByName) {
       return {
         satisfied: false,
         unmetReason: `Требуется: черта «${featNameMatch[1]}»`,

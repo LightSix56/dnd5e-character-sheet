@@ -1,5 +1,7 @@
 // -- Dynamic AC Calculator for Character Sheet and Wizard --
 
+import { resolveClassId, resolveRaceId, stripRaceEditionSuffix } from './canonical-ids';
+
 type WizardArmorDef = { baseAC: number; type: 'light' | 'medium' | 'heavy'; maxDex?: number };
 
 const WIZARD_ARMOR_RULES: Array<{ pattern: RegExp; armor: WizardArmorDef }> = [
@@ -44,31 +46,26 @@ export function calculateWizardAC(
     hasDefenseFightingStyle?: boolean;
     isDraconicSorcerer?: boolean;
     raceName?: string;
+    raceId?: string;
+    classId?: string;
   }
 ): number {
   const shieldBonus = equippedShield ? 2 : 0;
-  const normClass = className.trim().toLowerCase().replace(/ё/g, 'е');
-  const normRace = (options?.raceName || '').trim().toLowerCase().replace(/ё/g, 'е');
+  const classId = options?.classId ?? resolveClassId(className);
+  const raceId = stripRaceEditionSuffix(options?.raceId ?? resolveRaceId(options?.raceName));
 
-  const isWarforged = normRace.includes('кован') || normRace.includes('warforged');
+  const isWarforged = raceId === 'warforged';
   const warforgedBonus = isWarforged ? 1 : 0;
 
-  const isTortle = normRace.includes('тортл') || normRace.includes('tortle');
-  const isThrikreen =
-    normRace.includes('три-крин') ||
-    normRace.includes('трикрин') ||
-    normRace.includes('thri-kreen') ||
-    normRace.includes('thrikreen');
-  const isLizardfolk =
-    normRace.includes('людоящер') ||
-    normRace.includes('lizardfolk') ||
-    normRace.includes('lizard');
-  const isLoxodon = normRace.includes('локсодон') || normRace.includes('loxodon');
-  const isAutognome = normRace.includes('автогном') || normRace.includes('autognome');
-  const isLocathah = normRace.includes('локата') || normRace.includes('locathah');
+  const isTortle = raceId === 'tortle';
+  const isThrikreen = raceId === 'thri-kreen';
+  const isLizardfolk = raceId === 'lizardfolk';
+  const isLoxodon = raceId === 'loxodon';
+  const isAutognome = raceId === 'autognome';
+  const isLocathah = raceId === 'locathah';
 
-  const isBarbarian = normClass.includes('варвар') || normClass.includes('barbarian');
-  const isMonk = normClass.includes('монах') || normClass.includes('monk');
+  const isBarbarian = classId === 'barbarian' || classId === 'alt-barbarian';
+  const isMonk = classId === 'monk';
 
   const resolvedArmor = !isTortle ? resolveWizardArmor(equippedArmor) : null;
 

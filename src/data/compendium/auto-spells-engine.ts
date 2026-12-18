@@ -4,6 +4,7 @@
 // 2. Innate racial scaling spells (for ALL classes)
 
 import type { CharacterData } from '@/lib/dnd-types';
+import { getEffectiveClassId, resolveSubclassId } from '@/lib/canonical-ids';
 import { findSpellByName, DND_COMPENDIUM_SPELLS } from './spells';
 import { SUBCLASS_EXPANDED_SPELLS } from './class-spells';
 import { getRacialFeaturesForLevel } from './race-progression';
@@ -25,15 +26,15 @@ export function getAutoGrantedSpellsForLevel(
   subclassOverride?: string
 ): AutoGrantedSpell[] {
   const result: AutoGrantedSpell[] = [];
-  const classNameLower = (char.className || '').trim().toLowerCase();
+  const classId = getEffectiveClassId(char);
+  const subId =
+    (subclassOverride ? resolveSubclassId(subclassOverride, classId) : undefined) ??
+    char.subclassId ??
+    resolveSubclassId(char.subclass, classId);
 
   // 1b. Warlock Patron bonus cantrips at level 1
-  const effectiveSubclassForWarlock = (subclassOverride || char.subclass || '').toLowerCase();
-  if (
-    (classNameLower === 'колдун' || classNameLower === 'warlock' || classNameLower.includes('колдун')) &&
-    newLevel === 1
-  ) {
-    if (effectiveSubclassForWarlock.includes('небожитель') || effectiveSubclassForWarlock.includes('celestial')) {
+  if (classId === 'warlock' && newLevel === 1) {
+    if (subId === 'celestial') {
       result.push({
         name: 'Священное пламя',
         level: 0,
@@ -47,7 +48,7 @@ export function getAutoGrantedSpellsForLevel(
         source: 'Покровитель: Небожитель',
       });
     }
-    if (effectiveSubclassForWarlock.includes('бессмертный') || effectiveSubclassForWarlock.includes('undying')) {
+    if (subId === 'undying') {
       result.push({
         name: 'Уход за умирающим',
         level: 0,
@@ -58,24 +59,18 @@ export function getAutoGrantedSpellsForLevel(
   }
 
   // 1c. Arcane Trickster (Мистический ловкач) level 3: Mage Hand (Волшебная рука)
-  const isRogue = classNameLower === 'плут' || classNameLower === 'rogue' || classNameLower.includes('плут');
-  if (isRogue && newLevel === 3) {
-    const subLower = (subclassOverride || char.subclass || '').toLowerCase();
-    if (subLower.includes('мистический ловкач') || subLower.includes('arcane trickster')) {
-      result.push({
-        name: 'Волшебная рука',
-        level: 0,
-        prepared: true,
-        source: 'Архетип: Мистический ловкач',
-      });
-    }
+  if (classId === 'rogue' && newLevel === 3 && subId === 'arcane-trickster') {
+    result.push({
+      name: 'Волшебная рука',
+      level: 0,
+      prepared: true,
+      source: 'Архетип: Мистический ловкач',
+    });
   }
 
   // 1d. Barbarian Totem Warrior (Путь тотемного воина) ritual spells
-  const isBarbarian = classNameLower === 'варвар' || classNameLower === 'barbarian' || classNameLower.includes('варвар');
-  if (isBarbarian) {
-    const subLower = (subclassOverride || char.subclass || '').toLowerCase();
-    if (subLower.includes('тотем') || subLower.includes('totem')) {
+  if (classId === 'barbarian' || classId === 'alt-barbarian') {
+    if (subId === 'totem-warrior') {
       if (newLevel === 3) {
         result.push({
           name: 'Разговор с животными',
@@ -100,82 +95,68 @@ export function getAutoGrantedSpellsForLevel(
     }
 
     // Path of the Ancestral Guardian: Clairvoyance & Augury at level 10
-    if (subLower.includes('предок') || subLower.includes('предка') || subLower.includes('предков') || subLower.includes('ancestral')) {
-      if (newLevel === 10) {
-        result.push({
-          name: 'Подсматривание',
-          level: 3,
-          prepared: true,
-          source: 'Путь предка-хранителя: Совет предков',
-        });
-        result.push({
-          name: 'Гадание',
-          level: 2,
-          prepared: true,
-          source: 'Путь предка-хранителя: Совет предков',
-        });
-      }
+    if (subId === 'ancestral-guardian' && newLevel === 10) {
+      result.push({
+        name: 'Подсматривание',
+        level: 3,
+        prepared: true,
+        source: 'Путь предка-хранителя: Совет предков',
+      });
+      result.push({
+        name: 'Гадание',
+        level: 2,
+        prepared: true,
+        source: 'Путь предка-хранителя: Совет предков',
+      });
     }
 
     // Path of Wild Magic: Detect Magic at level 3
-    if (subLower.includes('дикой магии') || subLower.includes('wild-magic') || subLower.includes('wild magic')) {
-      if (newLevel === 3) {
-        result.push({
-          name: 'Обнаружение магии',
-          level: 1,
-          prepared: true,
-          source: 'Путь дикой магии: Магическое чутьё',
-        });
-      }
+    if (subId === 'wild-magic' && newLevel === 3) {
+      result.push({
+        name: 'Обнаружение магии',
+        level: 1,
+        prepared: true,
+        source: 'Путь дикой магии: Магическое чутьё',
+      });
     }
   }
 
   // 1e. Wizard subclasses (Школа Иллюзии, Школа Некромантии, Школа Преобразования)
-  const isWizard = classNameLower === 'волшебник' || classNameLower === 'wizard' || classNameLower.includes('волшебник');
-  if (isWizard) {
-    const subLower = (subclassOverride || char.subclass || '').toLowerCase();
+  if (classId === 'wizard') {
     // School of Illusion: Minor Illusion at level 2
-    if (subLower.includes('иллюзи') || subLower.includes('illusion')) {
-      if (newLevel === 2) {
-        result.push({
-          name: 'Малая иллюзия',
-          level: 0,
-          prepared: true,
-          source: 'Школа Иллюзии: Улучшенная малая иллюзия',
-        });
-      }
+    if (subId === 'illusion' && newLevel === 2) {
+      result.push({
+        name: 'Малая иллюзия',
+        level: 0,
+        prepared: true,
+        source: 'Школа Иллюзии: Улучшенная малая иллюзия',
+      });
     }
 
     // School of Necromancy: Animate Dead at level 6
-    if (subLower.includes('некромант') || subLower.includes('necromanc')) {
-      if (newLevel === 6) {
-        result.push({
-          name: 'Восставший труп',
-          level: 3,
-          prepared: false,
-          source: 'Школа Некромантии: Неживые рабы',
-        });
-      }
+    if (subId === 'necromancy' && newLevel === 6) {
+      result.push({
+        name: 'Восставший труп',
+        level: 3,
+        prepared: false,
+        source: 'Школа Некромантии: Неживые рабы',
+      });
     }
 
     // School of Transmutation: Polymorph at level 10
-    if (subLower.includes('преобразован') || subLower.includes('transmut')) {
-      if (newLevel === 10) {
-        result.push({
-          name: 'Превращение',
-          level: 4,
-          prepared: false,
-          source: 'Школа Преобразования: Преобразователь формы',
-        });
-      }
+    if (subId === 'transmutation' && newLevel === 10) {
+      result.push({
+        name: 'Превращение',
+        level: 4,
+        prepared: false,
+        source: 'Школа Преобразования: Преобразователь формы',
+      });
     }
   }
 
   // 1e. Ranger archetype bonus cantrips at level 3
-  const isRanger = classNameLower === 'следопыт' || classNameLower === 'ranger' || classNameLower.includes('следопыт');
-  if (isRanger && newLevel === 3) {
-    const subLower = (subclassOverride || char.subclass || '').toLowerCase();
-    if (subLower.includes('роя') || subLower.includes('swarm')) {
+  if (classId === 'ranger' && newLevel === 3) {
+    if (subId === 'swarmkeeper') {
       result.push({
         name: 'Волшебная рука',
         level: 0,
@@ -183,7 +164,7 @@ export function getAutoGrantedSpellsForLevel(
         source: 'Архетип: Хранитель роя',
       });
     }
-    if (subLower.includes('дрейк') || subLower.includes('дракон') || subLower.includes('drake')) {
+    if (subId === 'drakewarden') {
       result.push({
         name: 'Чудотворство',
         level: 0,
@@ -194,29 +175,28 @@ export function getAutoGrantedSpellsForLevel(
   }
 
   // 1f. Shadow Magic Sorcerer (Теневая магия) level 3: Darkness (Тьма)
-  const isSorcerer = classNameLower === 'чародей' || classNameLower === 'sorcerer' || classNameLower.includes('чародей');
-  if (isSorcerer && newLevel === 3) {
-    const subLower = (subclassOverride || char.subclass || '').toLowerCase();
-    if (subLower.includes('тень') || subLower.includes('теневая') || subLower.includes('shadow')) {
-      result.push({
-        name: 'Тьма',
-        level: 2,
-        prepared: true,
-        source: 'Теневая магия: Глаза тьмы',
-      });
-    }
+  if (classId === 'sorcerer' && newLevel === 3 && subId === 'shadow-magic') {
+    result.push({
+      name: 'Тьма',
+      level: 2,
+      prepared: true,
+      source: 'Теневая магия: Глаза тьмы',
+    });
   }
 
   // 2. Subclass expanded spells
   const effectiveSubclass = (subclassOverride || char.subclass || '').trim();
-  if (effectiveSubclass) {
+  if (effectiveSubclass || subId) {
     const subLower = effectiveSubclass.toLowerCase();
     let matchedSubKey: string | undefined;
     let bonusSpells: string[] | undefined;
 
     for (const [key, spells] of Object.entries(SUBCLASS_EXPANDED_SPELLS)) {
       const k = key.toLowerCase();
-      if (subLower === k || subLower.includes(k) || k.includes(subLower)) {
+      if (
+        (subLower && (subLower === k || subLower.includes(k) || k.includes(subLower))) ||
+        (subId && resolveSubclassId(key, classId) === subId)
+      ) {
         matchedSubKey = key;
         bonusSpells = spells;
         break;
@@ -225,18 +205,15 @@ export function getAutoGrantedSpellsForLevel(
 
     if (bonusSpells && matchedSubKey) {
       let category: 'paladin' | 'cleric' | 'druid' | 'ranger' | 'artificer' | 'sorcerer' | null = null;
-      if (classNameLower.includes('паладин') || classNameLower.includes('paladin')) {
-        category = 'paladin';
-      } else if (classNameLower.includes('жрец') || classNameLower.includes('cleric')) {
-        category = 'cleric';
-      } else if (classNameLower.includes('друид') || classNameLower.includes('druid')) {
-        category = 'druid';
-      } else if (classNameLower.includes('следопыт') || classNameLower.includes('ranger')) {
-        category = 'ranger';
-      } else if (classNameLower.includes('изобретатель') || classNameLower.includes('artificer')) {
-        category = 'artificer';
-      } else if (classNameLower.includes('чародей') || classNameLower.includes('sorcerer')) {
-        category = 'sorcerer';
+      if (
+        classId === 'paladin' ||
+        classId === 'cleric' ||
+        classId === 'druid' ||
+        classId === 'ranger' ||
+        classId === 'artificer' ||
+        classId === 'sorcerer'
+      ) {
+        category = classId;
       } else {
         // Infer from subclass key
         if (matchedSubKey.startsWith('клятва') || matchedSubKey === 'клятвопреступник') {

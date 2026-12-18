@@ -20,85 +20,10 @@ export interface ClassLevelProgression {
   featuresByLevel: Record<string, ClassFeatureEntry[]>;
 }
 
-const MISSING_UPGRADE_FEATURES: Record<string, Record<string, ClassFeatureEntry[]>> = {
-  Плут: {
-    '6': [
-      {
-        name: 'Компетентность (улучшение)',
-        description:
-          'На 6-м уровне вы выбираете ещё два владения (навыки или воровские инструменты). Ваш бонус мастерства удваивается для всех проверок характеристик, которые вы совершаете с их использованием.',
-      },
-    ],
-  },
-  Следопыт: {
-    '6': [
-      {
-        name: 'Избранный враг и исследователь природы (улучшение)',
-        description:
-          'На 6-м уровне вы выбираете дополнительный вид избранного врага и связанный с ним язык, а также дополнительную избранную природную местность.',
-      },
-      {
-        name: 'Искусный исследователь: Бродяга',
-        description:
-          'Ваша скорость ходьбы увеличивается на 5 футов, и вы получаете скорость лазания и плавания, равную вашей скорости ходьбы.',
-        optional: true,
-        source: 'TCE',
-      },
-      {
-        name: 'Предпочтительный противник (улучшение)',
-        description:
-          'Дополнительный урон умения «Предпочтительный противник» увеличивается с 1к4 до 1к6.',
-        optional: true,
-        source: 'TCE',
-      },
-    ],
-  },
-  Монах: {
-    '9': [
-      {
-        name: 'Движение без доспехов (улучшение)',
-        description:
-          'На 9-м уровне вы получаете возможность в свой ход перемещаться по вертикальным поверхностям и по поверхности жидкости, не падая во время движения.',
-      },
-    ],
-  },
-  Чародей: {
-    '10': [
-      {
-        name: 'Метамагия (дополнительный вариант)',
-        description:
-          'На 10-м уровне вы получаете ещё один вариант метамагии на ваш выбор из списка чародея.',
-      },
-    ],
-  },
-};
-
-function mergeProgressionFallbacks(
-  base: Record<string, ClassLevelProgression>
-): Record<string, ClassLevelProgression> {
-  const result: Record<string, ClassLevelProgression> = { ...base };
-  for (const [clsName, levels] of Object.entries(MISSING_UPGRADE_FEATURES)) {
-    const existing = result[clsName];
-    if (!existing) continue;
-    const nextFeaturesByLevel = { ...existing.featuresByLevel };
-    for (const [lvl, entries] of Object.entries(levels)) {
-      const cur = nextFeaturesByLevel[lvl] || [];
-      if (cur.length === 0) {
-        nextFeaturesByLevel[lvl] = entries;
-      }
-    }
-    result[clsName] = {
-      ...existing,
-      featuresByLevel: nextFeaturesByLevel,
-    };
-  }
-  return result;
-}
-
-export const DND_CLASS_PROGRESSION: Record<string, ClassLevelProgression> = mergeProgressionFallbacks({
+export const DND_CLASS_PROGRESSION: Record<string, ClassLevelProgression> = {
   ...HOMEBREW_CLASS_PROGRESSION,
   ...CLASS_PROGRESSION,
-});
+};
 
 export const FULL_CASTER_SPELL_SLOTS: Record<number, Record<number, number>> = {
   "1": { "1": 2 },

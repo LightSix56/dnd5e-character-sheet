@@ -70,9 +70,6 @@ function mapCoreSubclass(sub: CoreSubclass): CompendiumSubclass {
   };
 }
 
-const DRUID_2014_PROFS =
-  'Лёгкие и средние неметаллические доспехи, неметаллические щиты, боевые посохи, булавы, дротики, дубинки, кинжалы, копья, метательные копья, пращи, серпы, скимитары';
-
 function mapCoreClass(cls: CoreClass): CompendiumClass {
   return {
     id: cls.id,
@@ -83,7 +80,7 @@ function mapCoreClass(cls: CoreClass): CompendiumClass {
     hitDieSize: cls.hitDieSize,
     primaryAbility: cls.primaryAbility,
     savingThrowProfs: [...cls.savingThrowProfs],
-    armorWeaponProfs: cls.id === 'druid' ? DRUID_2014_PROFS : cls.armorWeaponProfs,
+    armorWeaponProfs: cls.armorWeaponProfs,
     subclassLevel: cls.subclassLevel,
     subclassTitle: cls.subclassTitle,
     description: cls.description,

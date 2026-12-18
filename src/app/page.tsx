@@ -12,7 +12,7 @@ import {
   createDefaultCharacter, createExampleWarrior, createExampleWizard,
   Attack, SpellEntry, LevelUpEntry,
   getHitDieSize, getHitDieAverage, getHitDiceNotation, isStandardASILevel, getMilestonesAtLevel, createEmptyLevelUpEntry,
-  CLASS_TEMPLATES, ClassTemplate, applyClassTemplate, applyRaceTemplate, ARMOR_AC_MAP,
+  applyRaceTemplate, ARMOR_AC_MAP,
   recalculateAttacksOnStatsChange,
   getCarryingCapacity, getJumpDistances, setAttackProficiency,
   normalizeCharacterData, serializeCharacterForExport,
@@ -1288,14 +1288,6 @@ export default function DnDCharacterSheet() {
     );
   }, [activeAttacks, attackSearchQuery]);
 
-  const compClass = useMemo(() => {
-    if (!char.className) return undefined;
-    return CLASS_TEMPLATES.find(c =>
-      char.className.toLowerCase().includes(c.name.toLowerCase()) ||
-      char.className.toLowerCase().includes(c.id.toLowerCase())
-    );
-  }, [char.className]);
-
   const baseAbilitySum = useMemo(() => {
     return ABILITY_NAMES.reduce((sum, abbr) => sum + (char.abilityScores[abbr] || 0), 0);
   }, [char.abilityScores]);
@@ -1315,14 +1307,21 @@ export default function DnDCharacterSheet() {
     return warnings;
   }, [char, baseAbilitySum]);
 
-  const handleResetToStandardScores = useCallback(() => {
-    const scores = compClass?.recommendedScores || { 'СИЛ': 15, 'ТЕЛ': 14, 'ЛОВ': 13, 'МДР': 12, 'ХАР': 10, 'ИНТ': 8 };
+  const handleResetToStandardScores = useCallback(async () => {
+    const { CLASS_TEMPLATES } = await import('@/lib/class-templates');
+    const matched = char.className
+      ? CLASS_TEMPLATES.find(c =>
+          char.className.toLowerCase().includes(c.name.toLowerCase()) ||
+          char.className.toLowerCase().includes(c.id.toLowerCase())
+        )
+      : undefined;
+    const scores = matched?.recommendedScores || { 'СИЛ': 15, 'ТЕЛ': 14, 'ЛОВ': 13, 'МДР': 12, 'ХАР': 10, 'ИНТ': 8 };
     setChar(prev => ({
       ...prev,
       abilityScores: { ...scores }
     }));
-    showToast('Характеристики', `Установлен стандартный набор (15, 14, 13, 12, 10, 8) для ${compClass?.name || 'класса'}.`);
-  }, [compClass, showToast]);
+    showToast('Характеристики', `Установлен стандартный набор (15, 14, 13, 12, 10, 8) для ${matched?.name || char.className || 'класса'}.`);
+  }, [char.className, showToast]);
 
   // ── Level Up ──
   const handleLevelUp = useCallback((entry: LevelUpEntry) => {
@@ -1820,7 +1819,8 @@ export default function DnDCharacterSheet() {
     );
   }, [confirmReplace, performReset, user]);
 
-  const handleApplyTemplate = useCallback((templateId: string) => {
+  const handleApplyTemplate = useCallback(async (templateId: string) => {
+    const { CLASS_TEMPLATES, applyClassTemplate } = await import('@/lib/class-templates');
     const template = CLASS_TEMPLATES.find(t => t.id === templateId);
     setShowTemplates(false);
     confirmReplace(
@@ -2599,7 +2599,6 @@ export default function DnDCharacterSheet() {
             setActiveItemModal={setActiveItemModal}
             setActiveTraitModal={setActiveTraitModal}
             showToast={showToast}
-            compClass={compClass}
             onToggleMainHandGrip={handleToggleMainHandGrip}
             onOpenEncyclopedia={handleOpenEncyclopedia}
           />

@@ -9,9 +9,9 @@ import {
   getSavingThrow, getSkillBonus, getInitiative, getPassivePerception, getAC,
   getCalculatedAC, getAvailableArmorModes, type ArmorModeOption,
   getHPMax, getSpellSaveDC, getSpellAttackBonus, getSpellDamageBonus, getSpellAbilityMod,
-  createDefaultCharacter, createExampleWarrior, createExampleWizard,
+  createDefaultCharacter,
   Attack, SpellEntry, LevelUpEntry,
-  getHitDieSize, getHitDieAverage, getHitDiceNotation, isStandardASILevel, getMilestonesAtLevel, createEmptyLevelUpEntry,
+  isStandardASILevel, getMilestonesAtLevel, createEmptyLevelUpEntry,
   applyRaceTemplate, ARMOR_AC_MAP,
   recalculateAttacksOnStatsChange,
   getCarryingCapacity, getJumpDistances, setAttackProficiency,
@@ -20,13 +20,10 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import {
   getEffectiveClassId,
-  isClass,
   resolveSubclassId,
   resolveTraitCanonicalId,
 } from '@/lib/canonical-ids';
-import { copyToClipboard } from '@/lib/utils';
 import { isNamelessCharacter } from '@/lib/character-validation';
-import type { User } from '@supabase/supabase-js';
 import type { DndSpell } from '@/data/compendium/spells/types';
 import { DND_WEAPONS, findWeaponByName, type DndWeapon } from '@/data/dnd-weapons';
 import { DND_TRAITS, findTraitByName, type DndTrait } from '@/data/dnd-traits';
@@ -59,18 +56,21 @@ import {
   type EquipmentSlotId,
 } from '@/lib/equipment-types';
 import { useEscapeKey } from '@/hooks/useEscapeKey';
-import type { CompendiumItem } from '@/data/compendium/items';
+import { useModalState } from '@/hooks/useModalState';
+import { useCombatRolls } from '@/hooks/useCombatRolls';
+import { useCloudSync } from '@/hooks/useCloudSync';
+import { useAuthActions } from '@/hooks/useAuthActions';
+import { useCharacterIO } from '@/hooks/useCharacterIO';
 import type { CompendiumRace, CompendiumSubrace } from '@/data/compendium/races';
 import type { CompendiumClass, CompendiumSubclass } from '@/data/compendium/classes';
 import {
   getClassSubclassLevel,
-  getSpellSlotsForClassLevel,
   normalizeClassName,
 } from '@/data/compendium/class-progression';
-import { WARLOCK_INVOCATIONS } from '@/data/compendium/warlock-choices';
+import { applyLevelUpEntry } from '@/lib/levelup/apply-entry';
+import { rollbackLevelUpEntry } from '@/lib/levelup/rollback-entry';
 import type { TraitItem } from '@/lib/dnd-types';
-import { readSyncMeta, writeSyncMeta, resolveLoginSync } from '@/lib/cloud-sync-state';
-import { mergeServerGameState } from '@/lib/campaign-merge';
+import { writeSyncMeta } from '@/lib/cloud-sync-state';
 import { levelUpGate, MAX_LEVEL } from '@/lib/xp-thresholds';
 
 import {
@@ -91,7 +91,6 @@ import {
   inputClass,
   inputClassCenter,
   textareaClass,
-  getThirdCasterSpellSlots,
 } from '@/components/sheet/SheetUIPrimitives';
 import { MainSheetPage } from '@/components/sheet/pages/MainSheetPage';
 const DetailsSheetPage = dynamic(() => import('@/components/sheet/pages/DetailsSheetPage').then(mod => mod.DetailsSheetPage), { ssr: false });
@@ -147,13 +146,17 @@ export default function DnDCharacterSheet() {
   });
 
   const [char, setChar] = useState<CharacterData>(initialChar);
+  const [portraitUrl, setPortraitUrl] = useState<string | null>(initialPortrait);
   const [activeTab, setActiveTab] = useState<'page1' | 'page2' | 'page3'>('page1');
-  const [activeSpellModal, setActiveSpellModal] = useState<{ spell: DndSpell | null; customName?: string } | null>(null);
-  const [activeWeaponModal, setActiveWeaponModal] = useState<{ weapon: DndWeapon | null; customName?: string; customBonus?: string; customDamage?: string } | null>(null);
-  const [activeTraitModal, setActiveTraitModal] = useState<{ trait: DndTrait | null; customName?: string; customSource?: string; customSummary?: string; customDescription?: string; traitIndex?: number } | null>(null);
   const [traitSearchQuery, setTraitSearchQuery] = useState('');
   const [traitAddSuccess, setTraitAddSuccess] = useState<string | null>(null);
-  const [pendingForeignSpell, setPendingForeignSpell] = useState<{ spell: DndSpell; level: number; callback: () => void } | null>(null);
+  const [attackSearchQuery, setAttackSearchQuery] = useState('');
+  const [toast, setToast] = useState<{ title: string; description: string } | null>(null);
+
+  const showToast = useCallback((title: string, description: string, durationMs = 3000) => {
+    setToast({ title, description });
+    setTimeout(() => setToast(null), durationMs);
+  }, []);
 
   const weaponAutocompleteItems: AutocompleteItem[] = useMemo(() => {
     return DND_WEAPONS.map(w => ({
@@ -172,84 +175,40 @@ export default function DnDCharacterSheet() {
       data: t,
     }));
   }, []);
-  const [toast, setToast] = useState<{ title: string; description: string } | null>(null);
-  const [showLevelUp, setShowLevelUp] = useState(false);
-  const [showLevelDown, setShowLevelDown] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
-  const [showTemplates, setShowTemplates] = useState(false);
-  const [showClassModal, setShowClassModal] = useState(false);
-  const [showRaceModal, setShowRaceModal] = useState(false);
-  const [showSubclassModal, setShowSubclassModal] = useState(false);
-  const [showNameGenModal, setShowNameGenModal] = useState(false);
-  const [showStatsCalcModal, setShowStatsCalcModal] = useState(false);
-  const [activeItemModal, setActiveItemModal] = useState<CompendiumItem | null>(null);
-  const [showRestModal, setShowRestModal] = useState(false);
-  const [showEquipmentModal, setShowEquipmentModal] = useState(false);
-  const [attackSearchQuery, setAttackSearchQuery] = useState('');
 
-  const [rollResult, setRollResult] = useState<RollResult | null>(null);
-  const [user, setUser] = useState<User | null>(null);
-  const [showAuth, setShowAuth] = useState(false);
-  const [authEmail, setAuthEmail] = useState('');
-  const [authPassword, setAuthPassword] = useState('');
-  const [isSignUp, setIsSignUp] = useState(false);
-  const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState('');
-  const [showCloudSaves, setShowCloudSaves] = useState(false);
-  const [cloudCharacters, setCloudCharacters] = useState<any[]>([]);
-  const [portraitUrl, setPortraitUrl] = useState<string | null>(initialPortrait);
-  const [showSignOutModal, setShowSignOutModal] = useState(false);
-  // Подтверждение перед тем, как заменить текущий лист другим (сброс, импорт файла, шаблон).
-  const [pendingReplace, setPendingReplace] = useState<{
-    title: string;
-    message: string;
-    confirmLabel: string;
-    run: () => void;
-  } | null>(null);
-  const [showShareModal, setShowShareModal] = useState(false);
-  const [showCreationWizard, setShowCreationWizard] = useState(false);
-  const [showCreateChoiceModal, setShowCreateChoiceModal] = useState(false);
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
-
-  // ── Newbie Onboarding & D&D Encyclopedia State ──
-  const [showEncyclopedia, setShowEncyclopedia] = useState(false);
-  const [encyclopediaChapterId, setEncyclopediaChapterId] = useState<string | undefined>(undefined);
-  const [encyclopediaSectionId, setEncyclopediaSectionId] = useState<string | undefined>(undefined);
-  const [isTourActive, setIsTourActive] = useState(false);
-  const [tourStepIndex, setTourStepIndex] = useState(0);
-  const [showOnboardingPrompt, setShowOnboardingPrompt] = useState(false);
-
-  useEffect(() => {
-    try {
-      const shown = localStorage.getItem('dnd_sheet_onboarding_shown');
-      if (!shown) {
-        setShowOnboardingPrompt(true);
-      }
-    } catch { /* ignore */ }
-  }, []);
-
-  const handleOpenEncyclopedia = useCallback((chapterId?: string, sectionId?: string) => {
-    setEncyclopediaChapterId(chapterId);
-    setEncyclopediaSectionId(sectionId);
-    setShowEncyclopedia(true);
-  }, []);
-
-  const handleStartTour = useCallback(() => {
-    setActiveTab('page1');
-    setTourStepIndex(0);
-    setIsTourActive(true);
-    setShowOnboardingPrompt(false);
-    try {
-      localStorage.setItem('dnd_sheet_onboarding_shown', 'true');
-    } catch { /* ignore */ }
-  }, []);
-
-  const handleDismissOnboardingPrompt = useCallback(() => {
-    setShowOnboardingPrompt(false);
-    try {
-      localStorage.setItem('dnd_sheet_onboarding_shown', 'true');
-    } catch { /* ignore */ }
-  }, []);
+  const {
+    activeSpellModal, setActiveSpellModal,
+    activeWeaponModal, setActiveWeaponModal,
+    activeTraitModal, setActiveTraitModal,
+    pendingForeignSpell, setPendingForeignSpell,
+    showLevelUp, setShowLevelUp,
+    showLevelDown, setShowLevelDown,
+    showHistory, setShowHistory,
+    showTemplates, setShowTemplates,
+    showClassModal, setShowClassModal,
+    showRaceModal, setShowRaceModal,
+    showSubclassModal, setShowSubclassModal,
+    showNameGenModal, setShowNameGenModal,
+    showStatsCalcModal, setShowStatsCalcModal,
+    activeItemModal, setActiveItemModal,
+    showRestModal, setShowRestModal, closeRestModal,
+    showEquipmentModal, setShowEquipmentModal, closeEquipmentModal,
+    showAuth, setShowAuth,
+    showCloudSaves, setShowCloudSaves,
+    showSignOutModal, setShowSignOutModal,
+    pendingReplace, setPendingReplace,
+    showShareModal, setShowShareModal,
+    showCreationWizard, setShowCreationWizard,
+    showCreateChoiceModal, setShowCreateChoiceModal,
+    showEncyclopedia, setShowEncyclopedia,
+    encyclopediaChapterId, encyclopediaSectionId,
+    isTourActive, setIsTourActive,
+    tourStepIndex, setTourStepIndex,
+    showOnboardingPrompt, setShowOnboardingPrompt,
+    handleOpenEncyclopedia,
+    handleStartTour,
+    handleDismissOnboardingPrompt,
+  } = useModalState(setActiveTab);
 
   const supabase = useMemo(() => createClient(), []);
 
@@ -386,416 +345,116 @@ export default function DnDCharacterSheet() {
     }
   }, [char]);
 
-  // ── Auto-save to cloud (debounced 400ms with instant saving status) when logged in ──
-  const cloudSaveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastCloudSaveRef = React.useRef<string>('');
-  const [cloudSaveStatus, setCloudSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('saved');
-  const [cloudSaveError, setCloudSaveError] = useState<string | null>(null);
-  const cloudCharIdRef = React.useRef<string | null>(null);
-  const [activeCloudCharId, setActiveCloudCharId] = useState<string | null>(null);
-  // Ревизия облачной строки, с которой работает лист: уходит на сервер при сохранении,
-  // чтобы не затереть то, что за это время записал сайт мастера.
-  const cloudRevisionRef = React.useRef<number | null>(null);
-  // Лист, каким он был при последней синхронизации с облаком (загрузка или удачное сохранение).
-  // По нему при конфликте видно, какие поля игрок менял сам, а какие — нет.
-  const cloudBaseRef = React.useRef<CharacterData | null>(null);
-  const saveConflictRetriesRef = React.useRef(0);
-  // Заполнено, когда открыт не оригинал, а версия персонажа для кампании.
-  const [activeCampaign, setActiveCampaign] = useState<{ campaignId: string; campaignName: string | null } | null>(null);
-  const activeCampaignRef = React.useRef(activeCampaign);
-  useEffect(() => { activeCampaignRef.current = activeCampaign; }, [activeCampaign]);
-  const cloudSaveInProgressRef = React.useRef(false);
-  const pendingCloudSaveRef = React.useRef(false);
-  const isCloudSyncingRef = React.useRef(false);
-  // Увеличивается, когда после входа нужно отправить в облако сохранённые локальные правки.
-  const [cloudSyncEpoch, setCloudSyncEpoch] = useState(0);
-  const saveToCloudRef = React.useRef<((forcedNew?: boolean) => Promise<{ ok: boolean; error?: string; id?: string; busy?: boolean }>) | null>(null);
-
-  // Лист из облака заменил локальный: запоминаем связь и снимаем отметку о несохранённых правках.
-  const markCloudApplied = useCallback((
-    appliedChar: CharacterData,
-    appliedPortrait: string | null,
-    cloudChar: { id: string; updated_at?: string | null; revision?: number | null; campaign_id?: string | null; campaign_name?: string | null },
-    ownerId: string | null,
-  ) => {
-    cloudAppliedRef.current = { char: appliedChar, portraitUrl: appliedPortrait };
-    cloudBaseRef.current = appliedChar;
-    const revision = typeof cloudChar.revision === 'number' ? cloudChar.revision : null;
-    cloudRevisionRef.current = revision;
-    saveConflictRetriesRef.current = 0;
-    setActiveCampaign(cloudChar.campaign_id
-      ? { campaignId: cloudChar.campaign_id, campaignName: cloudChar.campaign_name ?? null }
-      : null);
-    writeSyncMeta(window.localStorage, {
-      dirty: false,
-      cloudId: cloudChar.id,
-      cloudUpdatedAt: cloudChar.updated_at ?? null,
-      userId: ownerId,
-      cloudRevision: revision,
-    });
-  }, []);
-
-  // Локальный лист больше не связан с облачной записью (новый герой, сброс, импорт, удаление).
-  const unlinkCloudCharacter = useCallback(() => {
-    cloudCharIdRef.current = null;
-    setActiveCloudCharId(null);
-    cloudRevisionRef.current = null;
-    cloudBaseRef.current = null;
-    saveConflictRetriesRef.current = 0;
-    setActiveCampaign(null);
-    writeSyncMeta(window.localStorage, { cloudId: null, cloudUpdatedAt: null, cloudRevision: null });
-  }, []);
-
   const isSharedImportRef = React.useRef(
     typeof window !== 'undefined' &&
       (Boolean(localStorage.getItem('dnd5e_shared_import')) || window.location.search.includes('import=shared'))
   );
 
-  // Helper: extract active JWT session token for Authorization header
-  const getAuthHeaders = useCallback(async () => {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.access_token) {
-        headers['Authorization'] = `Bearer ${session.access_token}`;
-      }
-    } catch { /* ignore */ }
-    return headers;
-  }, [supabase]);
+  const {
+    user,
+    cloudCharacters,
+    cloudSaveStatus,
+    cloudSaveError,
+    activeCloudCharId,
+    activeCampaign,
+    activeCampaignRef,
+    resetCloudForFreshSheet,
+    resetCloudAfterClear,
+    clearAuthCloudState,
+    handlePortraitUpload,
+    handleCloudSave,
+    handleSaveAsNew,
+    handleCloudLoad,
+    loadCloudCharacter,
+    deleteCloudCharacter,
+    handleShareCharacter,
+  } = useCloudSync({
+    supabase,
+    char,
+    portraitUrl,
+    latestLocalRef,
+    cloudAppliedRef,
+    isSharedImportRef,
+    setChar,
+    setPortraitUrl,
+    setShowCloudSaves,
+    setShowAuth,
+    showToast,
+  });
 
-  // Helper: save to cloud (POST with id = upsert, server handles update/insert)
-  const saveToCloud = useCallback(async (forcedNew = false): Promise<{ ok: boolean; error?: string; id?: string; busy?: boolean }> => {
-    // Forbid saving nameless characters
-    if (isNamelessCharacter(char.name)) {
-      setCloudSaveStatus('idle');
-      return { ok: false, error: 'Персонаж должен иметь имя для сохранения в облаке' };
-    }
+  const {
+    rollResult,
+    setRollResult,
+    handleRoll,
+    handleRollAttack,
+    handleRollActiveAttack,
+    handleRollActiveDamage,
+    handleRollDamage,
+  } = useCombatRolls({ showToast });
 
-    // If a save is already in progress, mark as pending and skip
-    if (cloudSaveInProgressRef.current) {
-      pendingCloudSaveRef.current = true;
-      return { ok: false, error: 'Сохранение уже выполняется', busy: true };
-    }
-    cloudSaveInProgressRef.current = true;
-    try {
-      const headers = await getAuthHeaders();
-      const targetId = forcedNew ? undefined : (cloudCharIdRef.current || undefined);
-      const res = await fetch('/api/characters', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          id: targetId,
-          name: char.name.trim(),
-          data: serializeCharacterForExport(char),
-          portrait_url: portraitUrl,
-          // Только при обновлении существующей записи и только если ревизия известна.
-          ...(targetId && cloudRevisionRef.current !== null ? { expectedRevision: cloudRevisionRef.current } : {}),
-        }),
-      });
-      const result = await res.json().catch(() => ({}));
+  const {
+    authEmail,
+    setAuthEmail,
+    authPassword,
+    setAuthPassword,
+    isSignUp,
+    setIsSignUp,
+    authLoading,
+    authError,
+    handleAuth,
+    handleGoogleAuth,
+    handleConfirmSignOut,
+    handleSwitchAccount,
+  } = useAuthActions({
+    supabase,
+    setShowAuth,
+    setShowSignOutModal,
+    showToast,
+    onSignedOut: clearAuthCloudState,
+  });
 
-      if (res.status === 409 && result.conflict && result.character?.data) {
-        // Лист за это время изменили на сервере (мастер записал итоги боя или опыт).
-        // Берём с сервера игровое состояние, которое игрок сам не менял, свои правки оставляем
-        // и сохраняем заново.
-        saveConflictRetriesRef.current += 1;
-        if (saveConflictRetriesRef.current <= 3) {
-          const serverSheet = normalizeCharacterData(result.character.data);
-          const serverRevision = typeof result.character.revision === 'number' ? result.character.revision : null;
-          cloudRevisionRef.current = serverRevision;
-          writeSyncMeta(window.localStorage, {
-            cloudRevision: serverRevision,
-            cloudUpdatedAt: result.character.updated_at ?? null,
-          });
-          const latest = latestLocalRef.current.char;
-          const merged = mergeServerGameState(latest, serverSheet, cloudBaseRef.current, {
-            serverOwnsExperience: Boolean(result.character.campaign_id),
-          });
-          // Новая точка отсчёта — серверный лист: следующие конфликты сравниваются с ним
-          cloudBaseRef.current = serverSheet;
-          setChar(merged);
-          pendingCloudSaveRef.current = true;
-          return { ok: false, error: 'Лист обновлён с сервера, сохраняем заново', busy: true };
-        }
-        // Три конфликта подряд: показываем обычную ошибку. Ревизию не двигаем — иначе следующее
-        // сохранение прошло бы «вслепую» и затёрло серверные изменения. Счётчик сбрасываем,
-        // чтобы следующая правка снова попробовала слить изменения.
-        saveConflictRetriesRef.current = 0;
-      }
+  const {
+    isExportingPdf,
+    confirmReplace,
+    performReset,
+    handleExport,
+    handleExportPdf,
+    handleLoadExample,
+    handleReset,
+    handleApplyTemplate,
+    handleSaveJSON,
+    handleLoadJSON,
+    handleShare,
+  } = useCharacterIO({
+    char,
+    portraitUrl,
+    user,
+    latestLocalRef,
+    setChar,
+    setPortraitUrl,
+    setPendingReplace,
+    setShowTemplates,
+    setShowShareModal,
+    showToast,
+    resetCloudForFreshSheet,
+    resetCloudAfterClear,
+  });
 
-      if (res.ok && result.character) {
-        saveConflictRetriesRef.current = 0;
-        cloudBaseRef.current = char;
-        cloudRevisionRef.current = typeof result.character.revision === 'number' ? result.character.revision : null;
-        setActiveCampaign(result.character.campaign_id
-          ? { campaignId: result.character.campaign_id, campaignName: result.character.campaign_name ?? null }
-          : null);
-        cloudCharIdRef.current = result.character.id;
-        setActiveCloudCharId(result.character.id);
-        // Отметку о несохранённых правках снимаем, только если за время запроса лист не изменился.
-        const latestLocal = latestLocalRef.current;
-        const stillCurrent = latestLocal.char === char && latestLocal.portraitUrl === portraitUrl;
-        writeSyncMeta(window.localStorage, {
-          cloudId: result.character.id,
-          cloudUpdatedAt: result.character.updated_at ?? null,
-          userId: user?.id ?? null,
-          cloudRevision: cloudRevisionRef.current,
-          ...(stillCurrent ? { dirty: false } : {}),
-        });
-        setCloudSaveError(null);
-        setCloudSaveStatus('saved');
-        setCloudCharacters(prev => {
-          const idx = prev.findIndex((c: any) => c.id === result.character.id);
-          const updatedEntry = { ...result.character, data: serializeCharacterForExport(char) };
-          if (idx >= 0) {
-            const next = [...prev];
-            next[idx] = updatedEntry;
-            return next;
-          }
-          return [updatedEntry, ...prev];
-        });
-        return { ok: true, id: result.character.id };
-      }
-
-      const errorMsg = result.error || `Ошибка сервера (HTTP ${res.status})`;
-      console.error('[Cloud Save Error]', res.status, errorMsg);
-      setCloudSaveError(errorMsg);
-      setCloudSaveStatus('error');
-      return { ok: false, error: errorMsg };
-    } catch (err: any) {
-      console.error('[Cloud Save Network Exception]', err);
-      const msg = err.message || 'Сетевая ошибка при сохранении';
-      setCloudSaveError(msg);
-      setCloudSaveStatus('error');
-      return { ok: false, error: msg };
-    } finally {
-      cloudSaveInProgressRef.current = false;
-      // If changes happened while we were saving, trigger another save
-      if (pendingCloudSaveRef.current) {
-        pendingCloudSaveRef.current = false;
-        // Через ref, а не через замыкание: иначе повторное сохранение отправило бы устаревший лист.
-        setTimeout(() => { void saveToCloudRef.current?.(); }, 100);
-      }
-    }
-  }, [char, portraitUrl, getAuthHeaders, user]);
-
-  useEffect(() => {
-    saveToCloudRef.current = saveToCloud;
-  }, [saveToCloud]);
-
-  useEffect(() => {
-    if (!user || isCloudSyncingRef.current) return;
-
-    // Do NOT auto-save characters without a valid name or with placeholder names
-    if (isNamelessCharacter(char.name)) {
-      if (cloudSaveTimerRef.current) clearTimeout(cloudSaveTimerRef.current);
-      setCloudSaveStatus('idle');
-      return;
-    }
-
-    const snapshot = JSON.stringify({ ...char, _portraitUrl: portraitUrl });
-    // Skip if data hasn't actually changed since last save
-    if (snapshot === lastCloudSaveRef.current) return;
-
-    // Immediately reflect saving status on first keystroke/change
-    setCloudSaveStatus('saving');
-
-    if (cloudSaveTimerRef.current) clearTimeout(cloudSaveTimerRef.current);
-    cloudSaveTimerRef.current = setTimeout(async () => {
-      if (isCloudSyncingRef.current) return;
-      const res = await saveToCloud();
-      if (res.ok) {
-        lastCloudSaveRef.current = snapshot;
-        setCloudSaveStatus('saved');
-      } else if (!res.busy) {
-        // Do NOT lock lastCloudSaveRef to snapshot on error so future edits retry.
-        // busy — не ошибка: идущее сохранение само запустит повторное с актуальным листом.
-        setCloudSaveStatus('error');
-      }
-    }, 400);
-    return () => { if (cloudSaveTimerRef.current) clearTimeout(cloudSaveTimerRef.current); };
-  }, [user, char, portraitUrl, saveToCloud, cloudSyncEpoch]);
-
-  // ── Повтор после неудачного автосохранения ──
-  // Без него после сетевого сбоя лист не уходил в облако, пока игрок не внесёт новую правку.
-  // Повторяем с нарастающей паузой (5, 10, 20, 40, 80 с) и сразу, когда вернулась сеть.
-  const retryAttemptRef = React.useRef(0);
-  const [retryTick, setRetryTick] = useState(0);
-  useEffect(() => {
-    if (cloudSaveStatus !== 'error') {
-      retryAttemptRef.current = 0;
-      return;
-    }
-    if (!user || retryAttemptRef.current >= 5) return;
-    const delay = 5000 * 2 ** retryAttemptRef.current;
-    const timer = setTimeout(async () => {
-      retryAttemptRef.current += 1;
-      const res = await saveToCloudRef.current?.();
-      // Успех сам переводит статус в 'saved'; при неудаче запускаем следующую попытку.
-      if (!res?.ok) setRetryTick(t => t + 1);
-    }, delay);
-    return () => clearTimeout(timer);
-  }, [user, cloudSaveStatus, retryTick]);
-
-  useEffect(() => {
-    const onOnline = () => {
-      retryAttemptRef.current = 0;
-      setRetryTick(t => t + 1);
-    };
-    window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
-  }, []);
-
-  // ── Закрытие вкладки, пока правки не дошли до облака ──
-  useEffect(() => {
-    if (!user || (cloudSaveStatus !== 'saving' && cloudSaveStatus !== 'error')) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [user, cloudSaveStatus]);
-
-  useEffect(() => {
-    // Rely solely on onAuthStateChange which fires INITIAL_SESSION synchronously from cookies.
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      const newUser = session?.user ?? null;
-      setUser(newUser);
-      // On login / page load with existing session: load latest cloud save (cloud > localStorage)
-      if (newUser && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
-        if (isSharedImportRef.current) {
-          // If a shared character was just imported for editing, do NOT overwrite it with latest cloud character!
-          isSharedImportRef.current = false;
-          return;
-        }
-        isCloudSyncingRef.current = true;
-        try {
-          const headers: Record<string, string> = {};
-          if (session?.access_token) {
-            headers['Authorization'] = `Bearer ${session.access_token}`;
-          }
-          const res = await fetch('/api/characters', { headers });
-          const data = await res.json();
-          const validCharacters = (data.characters || []).filter((c: any) => !isNamelessCharacter(c.name));
-          const decision = resolveLoginSync<any>({
-            meta: readSyncMeta(window.localStorage),
-            localName: latestLocalRef.current.char.name,
-            userId: newUser.id,
-            cloudCharacters: validCharacters,
-          });
-
-          if (decision.action === 'keep-local') {
-            // На устройстве есть правки, не попавшие в облако, — оставляем их и отправляем.
-            // При конфликте (облачную версию меняли с другого устройства) пишем отдельной копией.
-            cloudCharIdRef.current = decision.cloudId;
-            setActiveCloudCharId(decision.cloudId);
-            const linkedRow = decision.cloudId
-              ? validCharacters.find((c: any) => c.id === decision.cloudId) ?? null
-              : null;
-            cloudRevisionRef.current = typeof linkedRow?.revision === 'number' ? linkedRow.revision : null;
-            setActiveCampaign(linkedRow?.campaign_id
-              ? { campaignId: linkedRow.campaign_id, campaignName: linkedRow.campaign_name ?? null }
-              : null);
-            if (decision.mergeFrom?.data) {
-              // Версию кампании успел изменить мастер: его хиты, ячейки и опыт — поверх наших правок.
-              setChar(prev => mergeServerGameState(prev, normalizeCharacterData(decision.mergeFrom.data)));
-            }
-            if (!decision.cloudId) {
-              writeSyncMeta(window.localStorage, { cloudId: null, cloudUpdatedAt: null, userId: newUser.id, cloudRevision: null });
-            }
-            lastCloudSaveRef.current = '';
-            setCloudSyncEpoch(epoch => epoch + 1);
-            setToast(decision.conflict
-              ? { title: 'Сохранено отдельной копией', description: 'В облаке есть более новая версия с другого устройства — она не тронута' }
-              : { title: 'Локальные правки сохранены', description: 'Несинхронизированные изменения отправляются в облако' });
-            setTimeout(() => setToast(null), 5000);
-          } else if (validCharacters.length > 0) {
-            const latest = validCharacters[0];
-            if (latest.data) {
-              const normalized = normalizeCharacterData(latest.data);
-              markCloudApplied(normalized, latest.portrait_url || null, latest, newUser.id);
-              setChar(normalized);
-              if (latest.portrait_url) setPortraitUrl(latest.portrait_url);
-              else setPortraitUrl(null);
-              // Remember the cloud character ID for auto-save updates
-              cloudCharIdRef.current = latest.id;
-              setActiveCloudCharId(latest.id);
-              lastCloudSaveRef.current = JSON.stringify({ ...normalized, _portraitUrl: latest.portrait_url || null });
-              setCloudSaveStatus('saved');
-              setCloudSaveError(null);
-            }
-          } else {
-            // No valid named characters in cloud yet
-            lastCloudSaveRef.current = JSON.stringify({ ...createDefaultCharacter(), _portraitUrl: null });
-            setCloudSaveStatus('idle');
-          }
-        } catch {
-          /* keep localStorage version */
-        } finally {
-          isCloudSyncingRef.current = false;
-        }
-      } else if (!newUser) {
-        isCloudSyncingRef.current = false;
-      }
-    });
-    return () => subscription.unsubscribe();
-  }, [supabase, markCloudApplied]);
+  const handleDeleteCloudCharacter = useCallback(
+    (id: string) => deleteCloudCharacter(id, performReset),
+    [deleteCloudCharacter, performReset]
+  );
 
   // Stable callbacks for modal close (prevents re-renders when using React.memo)
-  const closeRollResult = useCallback(() => setRollResult(null), []);
-  const closeLevelUp = useCallback(() => setShowLevelUp(false), []);
-  const closeLevelDown = useCallback(() => setShowLevelDown(false), []);
-  const closeHistory = useCallback(() => setShowHistory(false), []);
-  const closeTemplates = useCallback(() => setShowTemplates(false), []);
-  const closeAuth = useCallback(() => setShowAuth(false), []);
-  const closeCloudSaves = useCallback(() => setShowCloudSaves(false), []);
-  const closeSignOut = useCallback(() => setShowSignOutModal(false), []);
-  const closeShareModal = useCallback(() => setShowShareModal(false), []);
-
-  const showToast = useCallback((title: string, description: string) => {
-    setToast({ title, description });
-    setTimeout(() => setToast(null), 3000);
-  }, []);
-
-  // ── Игрок вернулся на вкладку: мастер мог записать в лист итоги боя и опыт ──
-  // Если локальных несохранённых правок нет, подтягиваем свежую строку. Если есть —
-  // ничего не трогаем: ближайшее сохранение само получит конфликт и сольёт изменения.
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    const refreshFromCloud = async () => {
-      if (document.visibilityState !== 'visible') return;
-      const cloudId = cloudCharIdRef.current;
-      if (!cloudId || isCloudSyncingRef.current || cloudSaveInProgressRef.current) return;
-      if (readSyncMeta(window.localStorage).dirty) return;
-      try {
-        const headers = await getAuthHeaders();
-        const res = await fetch(`/api/characters?id=${encodeURIComponent(cloudId)}`, { headers });
-        if (!res.ok) return;
-        const { character: row } = await res.json();
-        if (cancelled || !row?.data || cloudCharIdRef.current !== cloudId) return;
-        if (typeof row.revision !== 'number' || row.revision === cloudRevisionRef.current) return;
-        // За время запроса игрок мог начать править лист — тогда не перебиваем.
-        if (readSyncMeta(window.localStorage).dirty) return;
-        const normalized = normalizeCharacterData(row.data);
-        markCloudApplied(normalized, row.portrait_url || null, row, user.id);
-        lastCloudSaveRef.current = JSON.stringify({ ...normalized, _portraitUrl: row.portrait_url || null });
-        setChar(normalized);
-        setPortraitUrl(row.portrait_url || null);
-        showToast('Лист обновлён после игры', 'Подтянуты хиты, ячейки заклинаний и опыт');
-      } catch {
-        /* сеть недоступна — останемся на текущей версии */
-      }
-    };
-    document.addEventListener('visibilitychange', refreshFromCloud);
-    window.addEventListener('focus', refreshFromCloud);
-    return () => {
-      cancelled = true;
-      document.removeEventListener('visibilitychange', refreshFromCloud);
-      window.removeEventListener('focus', refreshFromCloud);
-    };
-  }, [user, getAuthHeaders, markCloudApplied, showToast]);
+  const closeRollResult = useCallback(() => setRollResult(null), [setRollResult]);
+  const closeLevelUp = useCallback(() => setShowLevelUp(false), [setShowLevelUp]);
+  const closeLevelDown = useCallback(() => setShowLevelDown(false), [setShowLevelDown]);
+  const closeHistory = useCallback(() => setShowHistory(false), [setShowHistory]);
+  const closeTemplates = useCallback(() => setShowTemplates(false), [setShowTemplates]);
+  const closeAuth = useCallback(() => setShowAuth(false), [setShowAuth]);
+  const closeCloudSaves = useCallback(() => setShowCloudSaves(false), [setShowCloudSaves]);
+  const closeSignOut = useCallback(() => setShowSignOutModal(false), [setShowSignOutModal]);
+  const closeShareModal = useCallback(() => setShowShareModal(false), [setShowShareModal]);
 
   // ── Handle shared character import from /share/[code] ──
   useEffect(() => {
@@ -810,10 +469,7 @@ export default function DnDCharacterSheet() {
           const port = parsed.portraitUrl || null;
           setPortraitUrl(port);
           // Ensure cloud IDs are cleared so this is treated as a separate/new character
-          unlinkCloudCharacter();
-          lastCloudSaveRef.current = '';
-          setCloudSaveStatus('idle');
-          setCloudSaveError(null);
+          resetCloudForFreshSheet();
           showToast(
             'Свиток открыт для редактирования',
             `Персонаж "${normalized.name || 'Безымянный'}" загружен из ссылки`
@@ -828,189 +484,12 @@ export default function DnDCharacterSheet() {
     } catch (e) {
       console.error('[Shared Import Error]', e);
     }
-  }, [showToast, unlinkCloudCharacter]);
-
-  const handleRoll = useCallback((result: RollResult) => {
-    setRollResult(result);
-  }, []);
-
-  const handleRollAttack = useCallback((atk: Attack) => {
-    const match = (atk.attackBonus || '').trim().match(/^([+-]?\d+)$/);
-    const modifier = match ? parseInt(match[1], 10) : 0;
-    const dieResult = rollD20();
-    const total = dieResult + modifier;
-    handleRoll({
-      dieResult,
-      modifier,
-      total,
-      label: `Атака: ${atk.name || 'Оружие'}`,
-    });
-  }, [handleRoll]);
-
-  const parseAndRollDamageFormula = useCallback((text: string): {
-    success: boolean;
-    total: number;
-    sumDice: number;
-    modifier: number;
-    typeLabel: string;
-    breakdown: string;
-  } => {
-    const trimmed = (text || '').trim();
-    if (!trimmed) return { success: false, total: 0, sumDice: 0, modifier: 0, typeLabel: '', breakdown: '' };
-
-    // Flat damage (e.g. "3 дроб." or "1 дроб.")
-    const flatMatch = trimmed.match(/^(\d+)(?:\s+([а-яёa-z\.]+))?$/i);
-    if (flatMatch) {
-      const val = parseInt(flatMatch[1], 10);
-      const type = flatMatch[2] ? ` (${flatMatch[2]})` : '';
-      return {
-        success: true,
-        total: val,
-        sumDice: val,
-        modifier: 0,
-        typeLabel: type,
-        breakdown: `${val}`,
-      };
-    }
-
-    const diceMatch = trimmed.match(/(\d+)\s*[dкDК]\s*(\d+)(?:\s*([+-])\s*(\d+))?/i);
-    if (!diceMatch) {
-      return { success: false, total: 0, sumDice: 0, modifier: 0, typeLabel: '', breakdown: '' };
-    }
-
-    const numDice = Math.min(50, Math.max(1, parseInt(diceMatch[1], 10)));
-    const dieSides = Math.min(100, Math.max(2, parseInt(diceMatch[2], 10)));
-    const sign = diceMatch[3] || '+';
-    const modVal = diceMatch[4] ? parseInt(diceMatch[4], 10) : 0;
-    const modifier = sign === '-' ? -modVal : modVal;
-
-    const rolls: number[] = [];
-    let sumDice = 0;
-    for (let d = 0; d < numDice; d++) {
-      const arr = new Uint32Array(1);
-      const maxSafe = Math.floor(0xffffffff / dieSides) * dieSides;
-      let val: number;
-      do {
-        crypto.getRandomValues(arr);
-        val = arr[0];
-      } while (val >= maxSafe);
-      const r = (val % dieSides) + 1;
-      rolls.push(r);
-      sumDice += r;
-    }
-
-    const total = Math.max(0, sumDice + modifier);
-    const remaining = trimmed.replace(diceMatch[0], '').replace(/[,\.]/g, '').trim();
-    const typeLabel = remaining ? ` (${remaining})` : '';
-    const breakdown = `${numDice}d${dieSides} [${rolls.join(', ')}]${modifier !== 0 ? ` ${modifier > 0 ? '+' : ''}${modifier}` : ''}`;
-
-    return {
-      success: true,
-      total,
-      sumDice,
-      modifier,
-      typeLabel,
-      breakdown,
-    };
-  }, []);
-
-  const handleRollActiveAttack = useCallback((atk: ActiveAttackOption) => {
-    if (atk.source === 'dual') {
-      const mainBonusStr = atk.dualDetails?.mainAtkBonus || atk.attackBonus.split('/')[0] || '+0';
-      const offBonusStr = atk.dualDetails?.offAtkBonus || atk.attackBonus.split('/')[1] || '+0';
-      const mainMod = parseInt(mainBonusStr.trim(), 10) || 0;
-      const offMod = parseInt(offBonusStr.trim(), 10) || 0;
-
-      const dieMain = rollD20();
-      const dieOff = rollD20();
-      const totalMain = dieMain + mainMod;
-      const totalOff = dieOff + offMod;
-
-      handleRoll({
-        dieResult: Math.max(dieMain, dieOff),
-        modifier: 0,
-        total: totalMain,
-        customTotal: `${totalMain} / ${totalOff}`,
-        label: `⚔️ Парная атака`,
-        breakdown: `[${atk.dualDetails?.mainWeapon || 'Осн. рука'}]: d20 (${dieMain}) ${formatModifier(mainMod)} = ${totalMain} | [${atk.dualDetails?.offWeapon || 'Доп. рука'}]: d20 (${dieOff}) ${formatModifier(offMod)} = ${totalOff}`,
-      });
-      return;
-    }
-
-    const match = (atk.attackBonus || '').trim().match(/^([+-]?\d+)$/);
-    const modifier = match ? parseInt(match[1], 10) : 0;
-    const dieResult = rollD20();
-    const total = dieResult + modifier;
-    handleRoll({
-      dieResult,
-      modifier,
-      total,
-      label: `Атака: ${atk.weaponName || 'Оружие'}`,
-    });
-  }, [handleRoll]);
-
-  const handleRollActiveDamage = useCallback((atk: ActiveAttackOption) => {
-    if (atk.source === 'dual') {
-      const mainFormula = atk.dualDetails?.mainDmg || '';
-      const offFormula = atk.dualDetails?.offDmg || '';
-
-      const mainRes = parseAndRollDamageFormula(mainFormula);
-      const offRes = parseAndRollDamageFormula(offFormula);
-
-      if (!mainRes.success || !offRes.success) {
-        showToast('Бросок урона', 'Не удалось рассчитать урон для парной атаки');
-        return;
-      }
-
-      const totalCombined = mainRes.total + offRes.total;
-      handleRoll({
-        dieResult: totalCombined,
-        modifier: 0,
-        total: totalCombined,
-        label: `🎲 Парный урон: ${atk.dualDetails?.mainWeapon || 'Осн.'} + ${atk.dualDetails?.offWeapon || 'Доп.'}`,
-        breakdown: `[${atk.dualDetails?.mainWeapon || 'Осн.'}]: ${mainRes.breakdown}${mainRes.typeLabel} = ${mainRes.total} | [${atk.dualDetails?.offWeapon || 'Доп.'}]: ${offRes.breakdown}${offRes.typeLabel} = ${offRes.total} ➔ Всего: ${totalCombined}`,
-      });
-      return;
-    }
-
-    const res = parseAndRollDamageFormula(atk.damageAndType);
-    if (!res.success) {
-      showToast('Бросок урона', 'Не удалось распознать формулу урона');
-      return;
-    }
-
-    handleRoll({
-      dieResult: res.sumDice,
-      modifier: res.modifier,
-      total: res.total,
-      label: `Урон: ${atk.weaponName || 'Оружие'}${res.typeLabel}`,
-      breakdown: res.breakdown,
-    });
-  }, [handleRoll, parseAndRollDamageFormula, showToast]);
-
-  const handleRollDamage = useCallback((atk: Attack) => {
-    const res = parseAndRollDamageFormula(atk.damageAndType || '');
-    if (!res.success) {
-      showToast('Бросок урона', 'Не удалось распознать формулу урона (например, 1d8+3)');
-      return;
-    }
-
-    handleRoll({
-      dieResult: res.sumDice,
-      modifier: res.modifier,
-      total: res.total,
-      label: `Урон: ${atk.name || 'Оружие'}${res.typeLabel}`,
-      breakdown: res.breakdown,
-    });
-  }, [handleRoll, parseAndRollDamageFormula, showToast]);
+  }, [showToast, resetCloudForFreshSheet]);
 
   const handleApplyRest = useCallback((updatedChar: CharacterData, toastTitle: string, toastDesc: string) => {
     setChar(updatedChar);
     showToast(toastTitle, toastDesc);
   }, [showToast]);
-
-  const closeRestModal = useCallback(() => setShowRestModal(false), []);
-  const closeEquipmentModal = useCallback(() => setShowEquipmentModal(false), []);
 
   const handleClearHistory = useCallback(() => {
     setChar(prev => ({ ...prev, levelHistory: [] }));
@@ -1334,508 +813,17 @@ export default function DnDCharacterSheet() {
     // Версия для кампании повышает уровень только при достаточном опыте (кнопка тоже закрыта).
     if (!levelUpGate(latestLocalRef.current.char, activeCampaignRef.current).allowed) return;
     if (entry.level > MAX_LEVEL) return;
-    setChar(prev => {
-      const newHP = (prev.hpMax || 0) + entry.hpGained;
-      const newAsi = { ...prev.asiBonuses };
-      if (entry.asiAbilities) {
-        newAsi[entry.asiAbilities[0]] = (newAsi[entry.asiAbilities[0]] || 0) + 1;
-        newAsi[entry.asiAbilities[1]] = (newAsi[entry.asiAbilities[1]] || 0) + 1;
-      }
-      if (entry.featAbilityBonus) {
-        newAsi[entry.featAbilityBonus] = (newAsi[entry.featAbilityBonus] || 0) + 1;
-      }
-      // Update hit dice count (preserve user's notation: d or к)
-      let newHitDice = prev.hitDice;
-      if (newHitDice) {
-        const dieSize = getHitDieSize(newHitDice);
-        const notation = getHitDiceNotation(newHitDice);
-        newHitDice = `${prev.level + 1}${notation}${dieSize}`;
-      }
-
-      // Add traits to traitsList
-      let updatedTraits = [...(prev.traitsList || [])];
-
-      // If an invocation or option trait was swapped out, remove it from traits
-      if (entry.swappedOutInvocation) {
-        const swapName = entry.swappedOutInvocation.trim().toLowerCase();
-        updatedTraits = updatedTraits.filter(t => !t.name.toLowerCase().includes(swapName));
-      }
-      if (entry.swappedOutTraits && entry.swappedOutTraits.length > 0) {
-        const swapIds = new Set(entry.swappedOutTraits.map(t => t.id));
-        const swapNames = new Set(entry.swappedOutTraits.map(t => t.name.toLowerCase()));
-        updatedTraits = updatedTraits.filter(t => !swapIds.has(t.id) && !swapNames.has(t.name.toLowerCase()));
-      }
-
-      if (entry.addedTraits && entry.addedTraits.length > 0) {
-        updatedTraits = [...updatedTraits, ...entry.addedTraits];
-      }
-
-      // Set subclass if chosen
-      let updatedSubclass = prev.subclass;
-      let updatedSubclassId = prev.subclassId;
-      if (entry.newSubclass) {
-        updatedSubclass = entry.newSubclass;
-        updatedSubclassId = entry.newSubclassId ?? resolveSubclassId(entry.newSubclass, getEffectiveClassId(prev));
-      }
-
-      // Third-casters (Eldritch Knight / Arcane Trickster) unlock INT spellcasting at level 3
-      let updatedSpellcastingAbility = prev.spellcastingAbility;
-      let updatedSpellcastingClass = prev.spellcastingClass;
-      const effectiveSubId = updatedSubclassId ?? resolveSubclassId(updatedSubclass, getEffectiveClassId(prev));
-      const isThirdCasterSub = effectiveSubId === 'eldritch-knight' || effectiveSubId === 'arcane-trickster';
-      if (isThirdCasterSub && !updatedSpellcastingAbility) {
-        updatedSpellcastingAbility = 'ИНТ';
-        if (!updatedSpellcastingClass) {
-          updatedSpellcastingClass = prev.className || updatedSubclass || '';
-        }
-      }
-
-      // Update spell slots if caster
-      let updatedSpellSlots = { ...prev.spellSlots };
-      const isWarlockClass = isClass(prev, 'warlock');
-      if (entry.spellSlotsGained) {
-        if (isWarlockClass) {
-          // Warlock pact magic slots all upgrade together into a single circle
-          updatedSpellSlots = {};
-          for (const [lvlStr, count] of Object.entries(entry.spellSlotsGained)) {
-            const l = Number(lvlStr);
-            updatedSpellSlots[l] = {
-              totalSlots: count,
-              expendedSlots: 0,
-            };
-          }
-        } else {
-          for (const [lvlStr, count] of Object.entries(entry.spellSlotsGained)) {
-            const l = Number(lvlStr);
-            updatedSpellSlots[l] = {
-              totalSlots: count,
-              expendedSlots: prev.spellSlots?.[l]?.expendedSlots || 0,
-            };
-          }
-        }
-      }
-
-      // Add notes to features
-      let newFeatures = prev.featuresTraits;
-      if (entry.notes) {
-        newFeatures = newFeatures ? newFeatures + '\n' + entry.notes : entry.notes;
-      }
-      if (entry.selectedFeat) {
-        const featNote = `[Черта ${entry.level} ур.]: ${entry.selectedFeat}`;
-        newFeatures = newFeatures ? newFeatures + '\n' + featNote : featNote;
-      }
-
-      // Add cantrips (from newCantrips and any level-0 entries in newSpells, deduplicated case-insensitively)
-      const knownCantripSet = new Set(prev.cantrips.map(c => c.trim().toLowerCase()));
-      const updatedCantrips = [...prev.cantrips];
-      const pushCantrip = (name: string) => {
-        const clean = name.trim();
-        if (!clean) return;
-        const norm = clean.toLowerCase();
-        if (!knownCantripSet.has(norm)) {
-          knownCantripSet.add(norm);
-          updatedCantrips.push(clean);
-        }
-      };
-      for (const c of (entry.newCantrips || [])) {
-        pushCantrip(c);
-      }
-      // Add spells (circle >= 1 into spellsByLevel; circle 0 goes into cantrips)
-      const updatedSpells = { ...prev.spellsByLevel };
-      for (const spell of (entry.newSpells || [])) {
-        if (!spell.name.trim()) continue;
-        if (spell.level === 0) {
-          pushCantrip(spell.name);
-          continue;
-        }
-        const lvl = spell.level;
-        const existing = updatedSpells[lvl] || [];
-        if (!existing.some(s => s.name.toLowerCase() === spell.name.toLowerCase())) {
-          updatedSpells[lvl] = [...existing, { name: spell.name, prepared: spell.prepared }];
-        }
-      }
-      // Add saving throw proficiencies
-      const updatedSaveProfs = { ...prev.savingThrowProficiencies };
-      for (const ability of (entry.newSavingThrowProfs || [])) {
-        updatedSaveProfs[ability] = true;
-      }
-      // Add skill proficiencies
-      const updatedSkillProfs = { ...prev.skillProficiencies };
-      for (const skill of (entry.newSkillProfs || [])) {
-        updatedSkillProfs[skill] = true;
-      }
-      const updatedSkillExpertise = { ...prev.skillExpertise };
-      for (const skill of (entry.newSkillExpertise || [])) {
-        updatedSkillExpertise[skill] = true;
-      }
-      // Add attacks
-      const addAttacks = (entry.newAttacks || []).filter(a => a.name.trim());
-      const updatedAttacks = [...prev.attacks, ...addAttacks];
-      // Add proficiencies text
-      let updatedProfText = prev.otherProficienciesLanguages;
-      if (entry.newProficienciesText) {
-        updatedProfText = updatedProfText ? updatedProfText + '\n' + entry.newProficienciesText : entry.newProficienciesText;
-      }
-      // Add equipment text
-      let updatedEquipText = prev.equipment;
-      if (entry.newEquipmentText) {
-        updatedEquipText = updatedEquipText ? updatedEquipText + '\n' + entry.newEquipmentText : entry.newEquipmentText;
-      }
-
-      // Preserve dynamic AC calculation (prev.armorClass === null uses getCalculatedAC, which detects Defense style from traitsList)
-      const updatedArmorClass = prev.armorClass;
-
-      return {
-        ...prev,
-        level: entry.level,
-        armorClass: updatedArmorClass,
-        hpMax: newHP,
-        hpCurrent: newHP,
-        hitDice: newHitDice,
-        subclass: updatedSubclass,
-        subclassId: updatedSubclassId,
-        spellcastingAbility: updatedSpellcastingAbility,
-        spellcastingClass: updatedSpellcastingClass,
-        asiBonuses: newAsi,
-        traitsList: updatedTraits,
-        spellSlots: updatedSpellSlots,
-        featuresTraits: newFeatures,
-        cantrips: updatedCantrips,
-        spellsByLevel: updatedSpells,
-        savingThrowProficiencies: updatedSaveProfs,
-        skillProficiencies: updatedSkillProfs,
-        skillExpertise: updatedSkillExpertise,
-        attacks: updatedAttacks,
-        otherProficienciesLanguages: updatedProfText,
-        equipment: updatedEquipText,
-        levelHistory: [...(Array.isArray(prev.levelHistory) ? prev.levelHistory : []), entry],
-      };
-    });
-
+    setChar(prev => applyLevelUpEntry(prev, entry));
     showToast(`${entry.level} уровень!`, `Персонаж успешно повышен до ${entry.level}-го уровня.`);
     setShowLevelUp(false);
-  }, [showToast]);
+  }, [activeCampaignRef, setShowLevelUp, showToast]);
 
   // ── Level Down ──
   const handleLevelDown = useCallback(() => {
-    setChar(prev => {
-      const newLevel = Math.max(1, prev.level - 1);
-      const history = Array.isArray(prev.levelHistory) ? prev.levelHistory : [];
-      const last = history[history.length - 1];
-      let newHP = prev.hpMax || 0;
-      if (last) {
-        newHP = Math.max(1, newHP - last.hpGained);
-      } else {
-        const avg = (prev.hitDice ? getHitDieAverage(prev.hitDice) : 5) + getModifier(prev, 'ТЕЛ');
-        newHP = Math.max(1, newHP - Math.max(1, avg));
-      }
-      const newAsi = { ...prev.asiBonuses };
-      if (last?.asiAbilities && last.asiAbilities.length > 0) {
-        newAsi[last.asiAbilities[0]] = Math.max(0, (newAsi[last.asiAbilities[0]] || 0) - 1);
-        if (last.asiAbilities[1]) {
-          newAsi[last.asiAbilities[1]] = Math.max(0, (newAsi[last.asiAbilities[1]] || 0) - 1);
-        }
-      }
-      if (last?.featAbilityBonus) {
-        newAsi[last.featAbilityBonus] = Math.max(0, (newAsi[last.featAbilityBonus] || 0) - 1);
-      }
-      let newHitDice = prev.hitDice;
-      if (newHitDice) {
-        const dieSize = getHitDieSize(newHitDice);
-        const notation = getHitDiceNotation(newHitDice);
-        newHitDice = `${newLevel}${notation}${dieSize}`;
-      }
-
-      // Revert added traits
-      let updatedTraits = [...(prev.traitsList || [])];
-      if (last?.addedTraits && last.addedTraits.length > 0) {
-        const addedIds = new Set(last.addedTraits.map(t => t.id));
-        const addedNames = new Set(last.addedTraits.map(t => t.name.toLowerCase()));
-        updatedTraits = updatedTraits.filter(t => !addedIds.has(t.id) && !addedNames.has(t.name.toLowerCase()));
-      }
-
-      // If an invocation or option trait was swapped out at this level, restore the original one
-      if (last?.swappedOutTraits && last.swappedOutTraits.length > 0) {
-        for (const orig of last.swappedOutTraits) {
-          if (!updatedTraits.some(t => t.id === orig.id || t.name.toLowerCase() === orig.name.toLowerCase())) {
-            updatedTraits.push(orig);
-          }
-        }
-      } else if (last?.swappedOutInvocation) {
-        const inv = WARLOCK_INVOCATIONS.find(opt => opt.name.toLowerCase() === last.swappedOutInvocation?.toLowerCase());
-        if (inv) {
-          updatedTraits.push({
-            id: `invocation-${inv.id}`,
-            name: `Таинственное воззвание: ${inv.name}`,
-            source: `Колдун (${newLevel} ур.)`,
-            summary: inv.description,
-            description: `${inv.name}${inv.prerequisiteDescription ? ` [${inv.prerequisiteDescription}]` : ''}: ${inv.description}`,
-          });
-        }
-      }
-
-      // Revert subclass if set at this level
-      let updatedSubclass = prev.subclass;
-      let updatedSubclassId = prev.subclassId;
-      let updatedSpellcastingAbility = prev.spellcastingAbility;
-      let updatedSpellcastingClass = prev.spellcastingClass;
-      if (last?.newSubclass && prev.subclass === last.newSubclass) {
-        updatedSubclass = '';
-        updatedSubclassId = undefined;
-        const revertedSubId = last.newSubclassId ?? resolveSubclassId(last.newSubclass, getEffectiveClassId(prev));
-        if (
-          (revertedSubId === 'eldritch-knight' || revertedSubId === 'arcane-trickster') &&
-          prev.spellcastingAbility === 'ИНТ'
-        ) {
-          updatedSpellcastingAbility = '';
-          updatedSpellcastingClass = '';
-        }
-      }
-
-      // Revert spell slots
-      const prevSubId = prev.subclassId ?? resolveSubclassId(prev.subclass, getEffectiveClassId(prev));
-      const isThirdCaster = prevSubId === 'eldritch-knight' || prevSubId === 'arcane-trickster';
-      const prevSlots = isThirdCaster ? getThirdCasterSpellSlots(newLevel) : getSpellSlotsForClassLevel(prev.className, newLevel);
-      let updatedSpellSlots = { ...prev.spellSlots };
-      if (prevSlots) {
-        for (let l = 1; l <= 9; l++) {
-          if (prevSlots[l]) {
-            updatedSpellSlots[l] = {
-              totalSlots: prevSlots[l],
-              expendedSlots: Math.min(prevSlots[l], prev.spellSlots?.[l]?.expendedSlots || 0),
-            };
-          } else {
-            delete updatedSpellSlots[l];
-          }
-        }
-      } else if (isThirdCaster || last?.newSubclass) {
-        for (let l = 1; l <= 9; l++) {
-          delete updatedSpellSlots[l];
-        }
-      }
-
-      // Remove notes from features
-      let newFeatures = prev.featuresTraits;
-      if (last?.notes) {
-        newFeatures = newFeatures.replace(last.notes, '').replace(/\n{2,}/g, '\n').trim();
-      }
-      if (last?.selectedFeat) {
-        const featNote = `[Черта ${prev.level} ур.]: ${last.selectedFeat}`;
-        newFeatures = newFeatures.replace(featNote, '').replace(/\n{2,}/g, '\n').trim();
-      }
-
-      // Remove cantrips added at this level (including any level-0 spells from legacy entries)
-      let updatedCantrips = [...prev.cantrips];
-      const cantripsToRemove = new Set<string>([
-        ...(last?.newCantrips || []).map(c => c.trim().toLowerCase()),
-        ...(last?.newSpells || []).filter(s => s.level === 0).map(s => s.name.trim().toLowerCase()),
-      ]);
-      if (cantripsToRemove.size > 0) {
-        updatedCantrips = updatedCantrips.filter(c => !cantripsToRemove.has(c.trim().toLowerCase()));
-      }
-      // Remove spells added at this level
-      const updatedSpells = { ...prev.spellsByLevel };
-      if (last?.newSpells) {
-        for (const spell of last.newSpells) {
-          const lvl = spell.level;
-          if (updatedSpells[lvl]) {
-            updatedSpells[lvl] = updatedSpells[lvl].filter(s => s.name.toLowerCase() !== spell.name.toLowerCase());
-          }
-        }
-      }
-      // Remove saving throw proficiencies
-      const updatedSaveProfs = { ...prev.savingThrowProficiencies };
-      if (last?.newSavingThrowProfs) {
-        for (const ability of last.newSavingThrowProfs) {
-          updatedSaveProfs[ability] = false;
-        }
-      }
-      // Remove skill proficiencies
-      const updatedSkillProfs = { ...prev.skillProficiencies };
-      if (last?.newSkillProfs) {
-        for (const skill of last.newSkillProfs) {
-          updatedSkillProfs[skill] = false;
-        }
-      }
-      const updatedSkillExpertise = { ...prev.skillExpertise };
-      if (last?.newSkillExpertise) {
-        for (const skill of last.newSkillExpertise) {
-          updatedSkillExpertise[skill] = false;
-        }
-      }
-      // Remove attacks added at this level
-      let updatedAttacks = [...prev.attacks];
-      if (last?.newAttacks) {
-        const removeNames = new Set(last.newAttacks.map(a => a.name));
-        updatedAttacks = updatedAttacks.filter(a => !removeNames.has(a.name));
-      }
-      // Remove proficiencies text
-      let updatedProfText = prev.otherProficienciesLanguages;
-      if (last?.newProficienciesText) {
-        updatedProfText = updatedProfText.replace(last.newProficienciesText, '').replace(/\n{2,}/g, '\n').trim();
-      }
-      // Remove equipment text
-      let updatedEquipText = prev.equipment;
-      if (last?.newEquipmentText) {
-        updatedEquipText = updatedEquipText.replace(last.newEquipmentText, '').replace(/\n{2,}/g, '\n').trim();
-      }
-
-      // Preserve dynamic AC calculation (prev.armorClass === null recalculates automatically from updatedTraits)
-      const updatedArmorClass = prev.armorClass;
-
-      return {
-        ...prev,
-        level: newLevel,
-        armorClass: updatedArmorClass,
-        hpMax: newHP,
-        hpCurrent: Math.min(prev.hpCurrent, newHP),
-        hitDice: newHitDice,
-        subclass: updatedSubclass,
-        subclassId: updatedSubclassId,
-        spellcastingAbility: updatedSpellcastingAbility,
-        spellcastingClass: updatedSpellcastingClass,
-        asiBonuses: newAsi,
-        traitsList: updatedTraits,
-        spellSlots: updatedSpellSlots,
-        featuresTraits: newFeatures,
-        cantrips: updatedCantrips,
-        spellsByLevel: updatedSpells,
-        savingThrowProficiencies: updatedSaveProfs,
-        skillProficiencies: updatedSkillProfs,
-        skillExpertise: updatedSkillExpertise,
-        attacks: updatedAttacks,
-        otherProficienciesLanguages: updatedProfText,
-        equipment: updatedEquipText,
-        levelHistory: history.slice(0, -1),
-      };
-    });
+    setChar(prev => rollbackLevelUpEntry(prev));
     setShowLevelDown(false);
     showToast('Откат', `Уровень ${char.level - 1}`);
-  }, [char.level, showToast]);
-
-  // ── Export ──
-  const handleExport = useCallback(async () => {
-    try {
-      const r = await fetch('/api/export-docx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...char, _portraitUrl: portraitUrl }) });
-      if (!r.ok) throw new Error('Ошибка');
-      const blob = await r.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = `DnD5e_${char.name || 'Персонаж'}.docx`;
-      document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast('Экспорт', 'DOCX сохранён');
-    } catch (err: any) { showToast('Ошибка', err.message); }
-  }, [char, portraitUrl, showToast]);
-
-  const handleExportPdf = useCallback(async () => {
-    setIsExportingPdf(true);
-    try {
-      showToast('Генерация PDF', 'Заполняем интерактивный бланк D&D 5e…');
-      const r = await fetch('/api/export-pdf', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(char),
-      });
-      if (!r.ok) {
-        const errJson = await r.json().catch(() => ({}));
-        throw new Error(errJson?.error || 'Сбой формирования PDF');
-      }
-      const blob = await r.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      const cleanName = (char.name || 'Персонаж').replace(/[\\/:*?"<>|]/g, '_');
-      const className = char.className || 'Герой';
-      const level = char.level || 1;
-      a.href = url;
-      a.download = `DnD5e_${cleanName}_${className}${level}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast('Печать PDF', 'Интерактивный бланк (5 стр.) скачан');
-    } catch (err: any) {
-      console.error('PDF export error:', err);
-      showToast('Ошибка PDF', err.message || 'Не удалось сформировать PDF');
-    } finally {
-      setIsExportingPdf(false);
-    }
-  }, [char, showToast]);
-
-  // Заменить текущий лист другим можно только после подтверждения: у гостя копии нигде нет,
-  // а у вошедшего в аккаунт лист связан с облачной записью, которую автосохранение перезапишет.
-  // Пустой нетронутый лист терять нечего — спрашивать не нужно.
-  const confirmReplace = useCallback((
-    cfg: { title: string; message: string; confirmLabel?: string },
-    run: () => void,
-  ) => {
-    const current = latestLocalRef.current.char;
-    const untouched = JSON.stringify(current) === JSON.stringify(createDefaultCharacter());
-    if (untouched) {
-      run();
-      return;
-    }
-    setPendingReplace({ title: cfg.title, message: cfg.message, confirmLabel: cfg.confirmLabel ?? 'Заменить', run });
-  }, []);
-
-  // Новый лист не должен перезаписывать облачную запись предыдущего героя.
-  const startFreshSheet = useCallback((next: CharacterData, portrait: string | null) => {
-    setChar(next);
-    setPortraitUrl(portrait);
-    unlinkCloudCharacter();
-    lastCloudSaveRef.current = '';
-    setCloudSaveStatus('idle');
-    setCloudSaveError(null);
-  }, [unlinkCloudCharacter]);
-
-  const handleLoadExample = useCallback((type: 'warrior' | 'wizard') => {
-    confirmReplace(
-      { title: 'Заменить текущий лист примером?', message: 'Текущий лист будет заменён готовым примером. Облачная копия текущего героя не изменится.' },
-      () => {
-        startFreshSheet(type === 'warrior' ? createExampleWarrior() : createExampleWizard(), null);
-        showToast('Загружено', type === 'warrior' ? 'Воин 5 ур.' : 'Волшебник 5 ур.');
-      },
-    );
-  }, [showToast, confirmReplace, startFreshSheet]);
-
-  const performReset = useCallback(() => {
-    const defaultChar = createDefaultCharacter();
-    setChar(defaultChar);
-    setPortraitUrl(null);
-    localStorage.removeItem('dnd5e_portrait');
-    unlinkCloudCharacter();
-    lastCloudSaveRef.current = JSON.stringify({ ...defaultChar, _portraitUrl: null });
-    setCloudSaveStatus('idle');
-    setCloudSaveError(null);
-    if (cloudSaveTimerRef.current) clearTimeout(cloudSaveTimerRef.current);
-    showToast('Сброшено', 'Данные очищены');
-  }, [showToast, unlinkCloudCharacter]);
-
-  const handleReset = useCallback(() => {
-    confirmReplace(
-      {
-        title: 'Очистить лист персонажа?',
-        message: user
-          ? 'Лист будет сброшен к чистому 1-му уровню. Сохранённая в облаке копия героя останется в списке «Мои персонажи».'
-          : 'Лист будет сброшен к чистому 1-му уровню. Вы не вошли в аккаунт, поэтому вернуть его будет нельзя — сначала скачайте JSON, если он нужен.',
-        confirmLabel: 'Сбросить',
-      },
-      performReset,
-    );
-  }, [confirmReplace, performReset, user]);
-
-  const handleApplyTemplate = useCallback(async (templateId: string) => {
-    const { CLASS_TEMPLATES, applyClassTemplate } = await import('@/lib/class-templates');
-    const template = CLASS_TEMPLATES.find(t => t.id === templateId);
-    setShowTemplates(false);
-    confirmReplace(
-      { title: 'Применить шаблон?', message: 'Текущий лист будет заменён шаблоном 1-го уровня. Облачная копия текущего героя не изменится.', confirmLabel: 'Применить' },
-      () => {
-        startFreshSheet(applyClassTemplate(templateId), null);
-        showToast(`${template?.emoji || ''} ${template?.name || ''}`, 'Шаблон применён — 1 уровень');
-      },
-    );
-  }, [showToast, confirmReplace, startFreshSheet]);
+  }, [char.level, setShowLevelDown, showToast]);
 
   const handleSelectClass = useCallback((cls: CompendiumClass, applyScores?: boolean) => {
     setShowClassModal(false);
@@ -1872,7 +860,7 @@ export default function DnDCharacterSheet() {
     if (getClassSubclassLevel(cls.name) === 1) {
       setShowSubclassModal(true);
     }
-  }, [char.level, showToast]);
+  }, [char.level, setShowClassModal, setShowSubclassModal, showToast]);
 
   const handleSelectRace = useCallback((race: CompendiumRace, subrace?: CompendiumSubrace) => {
     setShowRaceModal(false);
@@ -1882,7 +870,7 @@ export default function DnDCharacterSheet() {
     // Level 1: free race selection
     setChar(prev => applyRaceTemplate(prev, race, subrace));
     showToast(race.name, `Раса ${race.name}${subrace ? ` (${subrace.name})` : ''} применена!`);
-  }, [char.level, showToast]);
+  }, [char.level, setShowRaceModal, showToast]);
 
   const handleSelectSubclass = useCallback((subclass: CompendiumSubclass) => {
     setChar(prev => {
@@ -1909,7 +897,7 @@ export default function DnDCharacterSheet() {
     });
     setShowSubclassModal(false);
     showToast(subclass.name, `Выбран подкласс «${subclass.name}» (${subclass.nameEn})`);
-  }, [showToast]);
+  }, [setShowSubclassModal, showToast]);
 
   const handleEquipArmor = useCallback((armorName: string) => {
     setChar(prev => ({
@@ -1942,266 +930,6 @@ export default function DnDCharacterSheet() {
     showToast('Щит', hasShield ? 'Щит экипирован (+2 КД)' : 'Щит убран');
   }, [showToast]);
 
-  // ── Auth / Cloud handlers ──
-  const handleAuth = useCallback(async () => {
-    setAuthLoading(true);
-    setAuthError('');
-    try {
-      const redirectUrl = `${window.location.origin}/api/auth/callback`;
-      if (isSignUp) {
-        const { error } = await supabase.auth.signUp({
-          email: authEmail,
-          password: authPassword,
-          options: { emailRedirectTo: redirectUrl },
-        });
-        if (error) throw error;
-        setAuthError('Проверьте почту для подтверждения!');
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({ email: authEmail, password: authPassword });
-        if (error) throw error;
-        setShowAuth(false);
-      }
-    } catch (err: any) {
-      setAuthError(err.message || 'Ошибка авторизации');
-    } finally {
-      setAuthLoading(false);
-    }
-  }, [supabase, authEmail, authPassword, isSignUp]);
-
-  const handleGoogleAuth = useCallback(async () => {
-    setAuthLoading(true);
-    setAuthError('');
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: `${window.location.origin}/api/auth/callback`,
-          queryParams: { access_type: 'offline', prompt: 'consent' },
-        },
-      });
-      if (error) throw error;
-    } catch (err: any) {
-      setAuthError(err.message || 'Ошибка авторизации');
-      setAuthLoading(false);
-    }
-  }, [supabase]);
-
-  const handleSignOut = useCallback(async () => {
-    try {
-      // Sign out from Supabase client
-      await supabase.auth.signOut({ scope: 'global' });
-      // Also call server-side signout to clear cookies
-      await fetch('/api/auth/signout', { method: 'POST' });
-    } catch (err) {
-      console.error('Sign out error:', err);
-    }
-    // Force clear state regardless of API result
-    setUser(null);
-    setPortraitUrl(null);
-    setCloudCharacters([]);
-    cloudCharIdRef.current = null;
-    setActiveCloudCharId(null);
-    lastCloudSaveRef.current = '';
-  }, [supabase]);
-
-  const handleConfirmSignOut = useCallback(async () => {
-    setShowSignOutModal(false);
-    await handleSignOut();
-    showToast('Выход', 'Вы успешно вышли из аккаунта');
-  }, [handleSignOut, showToast]);
-
-  const handleSwitchAccount = useCallback(async () => {
-    setShowSignOutModal(false);
-    await handleSignOut();
-    setShowAuth(true);
-  }, [handleSignOut]);
-
-  const handlePortraitUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      showToast('Ошибка', 'Выберите файл изображения');
-      return;
-    }
-
-    // If user is logged in, upload to Supabase Storage
-    if (user) {
-      if (file.size > 500 * 1024) {
-        showToast('Ошибка', 'Файл слишком большой (макс. 500 КБ)');
-        return;
-      }
-      const formData = new FormData();
-      formData.append('file', file);
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const headers: Record<string, string> = {};
-        if (session?.access_token) {
-          headers['Authorization'] = `Bearer ${session.access_token}`;
-        }
-        const res = await fetch('/api/upload-portrait', { method: 'POST', headers, body: formData });
-        const data = await res.json();
-        if (data.url) {
-          setPortraitUrl(data.url);
-          showToast('Портрет', 'Изображение загружено');
-        } else {
-          showToast('Ошибка', data.error || 'Не удалось загрузить');
-        }
-      } catch {
-        showToast('Ошибка', 'Не удалось загрузить изображение');
-      }
-    } else {
-      // Offline / unauthenticated mode: read as Base64 Data URL (limit 1MB)
-      if (file.size > 1024 * 1024) {
-        showToast('Ошибка', 'Файл слишком большой (макс. 1 МБ)');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const dataUrl = ev.target?.result as string;
-        if (dataUrl) {
-          setPortraitUrl(dataUrl);
-          showToast('Портрет', 'Изображение сохранено');
-        }
-      };
-      reader.readAsDataURL(file);
-    }
-  }, [user, supabase, showToast]);
-
-  const handleCloudSave = useCallback(async () => {
-    if (!user) { showToast('Ошибка', 'Войдите в аккаунт'); return; }
-    setCloudSaveStatus('saving');
-    const res = await saveToCloud();
-    if (res.ok) {
-      showToast('Сохранено в облако', `"${char.name || 'Безымянный'}" сохранён в базу данных`);
-    } else {
-      showToast('Ошибка сохранения', res.error || 'Не удалось сохранить в облако');
-    }
-  }, [user, saveToCloud, char.name, showToast]);
-
-  const handleSaveAsNew = useCallback(async () => {
-    if (!user) { showToast('Ошибка', 'Войдите в аккаунт'); return; }
-    setCloudSaveStatus('saving');
-    const res = await saveToCloud(true);
-    if (res.ok) {
-      showToast('Новая копия создана', `"${char.name || 'Безымянный'}" сохранён как отдельный персонаж`);
-    } else {
-      showToast('Ошибка сохранения', res.error || 'Не удалось создать копию');
-    }
-  }, [user, saveToCloud, char.name, showToast]);
-
-  const handleCloudLoad = useCallback(async () => {
-    if (!user) {
-      setShowCloudSaves(true);
-      return;
-    }
-    try {
-      const headers = await getAuthHeaders();
-      const res = await fetch('/api/characters', { headers });
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        console.error('[Supabase Load Error]', res.status, data.error);
-        showToast('Ошибка базы данных', data.error || 'Не удалось загрузить персонажей');
-      } else if (data.characters) {
-        setCloudCharacters(data.characters.filter((c: any) => !isNamelessCharacter(c.name)));
-      }
-      setShowCloudSaves(true);
-    } catch (err: any) {
-      console.error('[Supabase Load Network Error]', err);
-      setShowCloudSaves(true);
-      showToast('Внимание', 'Не удалось связаться с облаком');
-    }
-  }, [user, getAuthHeaders, showToast]);
-
-  const loadCloudCharacter = useCallback(async (cloudChar: any) => {
-    if (cloudChar.data) {
-      const normalized = normalizeCharacterData(cloudChar.data);
-      setChar(normalized);
-      if (cloudChar.portrait_url) setPortraitUrl(cloudChar.portrait_url);
-      else setPortraitUrl(null);
-      // Remember cloud character ID for auto-save if real cloud ID
-      if (cloudChar.id && !cloudChar.isLocal && cloudChar.id !== 'local-active') {
-        markCloudApplied(normalized, cloudChar.portrait_url || null, cloudChar, user?.id ?? null);
-        cloudCharIdRef.current = cloudChar.id;
-        setActiveCloudCharId(cloudChar.id);
-        // Reset dedup tracker with the fresh snapshot
-        lastCloudSaveRef.current = JSON.stringify({ ...normalized, _portraitUrl: cloudChar.portrait_url || null });
-        setCloudSaveStatus('saved');
-        setCloudSaveError(null);
-      } else {
-        unlinkCloudCharacter();
-        lastCloudSaveRef.current = '';
-        setCloudSaveStatus('idle');
-        setCloudSaveError(null);
-      }
-      setShowCloudSaves(false);
-      showToast('Загружено', `"${cloudChar.name || normalized.name}" загружен`);
-    }
-  }, [showToast, markCloudApplied, unlinkCloudCharacter, user]);
-
-  const deleteCloudCharacter = useCallback(async (id: string) => {
-    if (id === 'local-active') {
-      performReset();
-      setShowCloudSaves(false);
-      showToast('Очищено', 'Локальный лист сброшен');
-      return;
-    }
-    try {
-      const headers = await getAuthHeaders();
-      const res = await fetch('/api/characters', {
-        method: 'DELETE',
-        headers,
-        body: JSON.stringify({ id }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.error) {
-        showToast('Ошибка удаления', data.error || 'Не удалось удалить');
-        return;
-      }
-      setCloudCharacters(prev => prev.filter((c: any) => c.id !== id));
-      if (cloudCharIdRef.current === id) {
-        unlinkCloudCharacter();
-        lastCloudSaveRef.current = '';
-      }
-      showToast('Удалено', 'Персонаж удалён из облака');
-    } catch {
-      showToast('Ошибка', 'Не удалось удалить');
-    }
-  }, [performReset, getAuthHeaders, showToast, unlinkCloudCharacter]);
-
-  const handleShareCharacter = useCallback(async (targetChar: any) => {
-    try {
-      const charData = targetChar.data || targetChar;
-      const exportData = serializeCharacterForExport(charData);
-      const charName = targetChar.name || charData?.name || 'Безымянный';
-      const charId = targetChar.id && !targetChar.isLocal && targetChar.id !== 'local-active' ? targetChar.id : undefined;
-      const res = await fetch('/api/share', {
-        method: 'POST',
-        headers: await getAuthHeaders(),
-        body: JSON.stringify({ id: charId, name: charName, data: exportData, expiresInDays: 30 }),
-      });
-      const payload = await res.json();
-      if (res.status === 401) {
-        showToast('Нужен вход', 'Чтобы поделиться персонажем, войдите в аккаунт');
-        setShowAuth(true);
-        return;
-      }
-      if (!res.ok) {
-        showToast('Ошибка', payload?.error || 'Не удалось создать ссылку');
-        return;
-      }
-      const { code } = payload;
-      const ok = await copyToClipboard(code);
-      if (ok) {
-        showToast('Код скопирован', `${code} — вставьте его в AI Dungeon Master`);
-      } else {
-        showToast('Код для импорта', code);
-      }
-    } catch (err: any) {
-      showToast('Ошибка', err?.message || 'Сеть недоступна');
-    }
-  }, [showToast, getAuthHeaders]);
-
   const handleCreateNewCharacter = useCallback(() => {
     confirmReplace(
       { title: 'Создать нового героя?', message: 'Текущий лист будет заменён пустым. Если он сохранён в облаке, его можно открыть в списке «Мои персонажи».', confirmLabel: 'Создать' },
@@ -2211,22 +939,19 @@ export default function DnDCharacterSheet() {
         showToast('Новый герой', 'Создан новый пустой лист персонажа');
       },
     );
-  }, [confirmReplace, performReset, showToast]);
+  }, [confirmReplace, performReset, showToast, setShowCloudSaves]);
 
   const handleWizardComplete = useCallback((newChar: CharacterData) => {
     setChar(newChar);
     // CRITICAL: Reset cloud character ID so this new character doesn't overwrite a previous character!
-    unlinkCloudCharacter();
-    lastCloudSaveRef.current = '';
-    setCloudSaveStatus('idle');
-    setCloudSaveError(null);
+    resetCloudForFreshSheet();
     setShowCreationWizard(false);
     setActiveTab('page1');
     showToast(
       'Персонаж успешно создан!',
       `Добро пожаловать в игру, ${newChar.name || 'Герой'}! Все параметры, расовые и классовые особенности занесены в лист.`
     );
-  }, [showToast, unlinkCloudCharacter]);
+  }, [showToast, resetCloudForFreshSheet, setShowCreationWizard]);
 
   const handleManualCreate = useCallback(() => {
     setShowCreateChoiceModal(false);
@@ -2238,65 +963,7 @@ export default function DnDCharacterSheet() {
         showToast('Чистый лист готов', 'Создан новый пустой лист персонажа 1-го уровня для ручного заполнения.');
       },
     );
-  }, [confirmReplace, performReset, showToast]);
-
-  // ── Save / Load JSON ──
-  const handleSaveJSON = useCallback(() => {
-    const exportData = serializeCharacterForExport(char);
-    const data = JSON.stringify(exportData, null, 2);
-    const blob = new Blob([data], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `DnD5e_${char.name || 'Персонаж'}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    showToast('Сохранено', 'JSON файл скачан');
-  }, [char, showToast]);
-
-  const handleLoadJSON = useCallback(() => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.json';
-    input.onchange = (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (!file) return;
-      if (file.size > 5 * 1024 * 1024) {
-        showToast('Ошибка', 'Файл слишком большой (макс. 5 МБ)');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const raw = JSON.parse(ev.target?.result as string);
-          // Merge with defaults to ensure all fields exist (handles older/Partial JSON)
-          const merged = normalizeCharacterData(raw);
-          confirmReplace(
-            {
-              title: 'Загрузить лист из файла?',
-              message: `«${merged.name || 'Персонаж'}» из файла заменит текущий лист. Облачная копия текущего героя не изменится: загруженный лист сохранится в облаке как отдельный.`,
-              confirmLabel: 'Загрузить',
-            },
-            () => {
-              startFreshSheet(merged, null);
-              showToast('Загружено', merged.name || 'Персонаж загружен из JSON');
-            },
-          );
-        } catch {
-          showToast('Ошибка', 'Не удалось прочитать JSON файл');
-        }
-      };
-      reader.readAsText(file);
-    };
-    input.click();
-  }, [showToast, confirmReplace, startFreshSheet]);
-
-  // ── Публичная ссылка для внешних приложений и Мастера (DM View) ──
-  const handleShare = useCallback(() => {
-    setShowShareModal(true);
-  }, []);
+  }, [confirmReplace, performReset, showToast, setShowCreateChoiceModal]);
 
   return (
     <div className="parchment-bg">
@@ -2364,7 +1031,7 @@ export default function DnDCharacterSheet() {
               : null
           }
           onLoad={loadCloudCharacter}
-          onDelete={deleteCloudCharacter}
+          onDelete={handleDeleteCloudCharacter}
           onShare={handleShareCharacter}
           onCreateNew={handleCreateNewCharacter}
           onClose={closeCloudSaves}

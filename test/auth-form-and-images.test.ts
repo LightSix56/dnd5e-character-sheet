@@ -187,7 +187,10 @@ describe('Task 4: Auth Modal Form Wrapping, Image Sizing & Typographic Ellipsis 
     });
 
     it('updates placeholders in src/components/levelup/LevelUpModal.tsx', () => {
-      const content = readFile('src/components/levelup/LevelUpModal.tsx');
+      const content =
+        readFile('src/components/levelup/LevelUpModal.tsx') +
+        '\n' +
+        readFile('src/components/levelup/sections/SpellSelectionSection.tsx');
       assert.match(content, /placeholder="Название заговора вашего класса…"/, 'Must use … in levelup cantrip placeholder');
       assert.match(content, /placeholder="Название заклинания вашего класса…"/, 'Must use … in levelup spell placeholder');
       assert.match(content, /placeholder="Дополнительные примечания к повышению уровня…"/, 'Must use … in levelup notes placeholder');

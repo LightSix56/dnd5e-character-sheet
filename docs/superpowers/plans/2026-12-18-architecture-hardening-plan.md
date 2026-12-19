@@ -32,10 +32,10 @@
   - Создан легковесный резолвер `src/lib/canonical-ids.ts` (без импорта тяжёлых JSON-компендиумов) + ленивый backfill в `normalizeCharacterData()`.
   - Переведены точки записи (`applyClassTemplate`, `applyRaceTemplate`, `page.tsx`, `CharacterCreationWizardModal`, `LevelUpModal`, `feat-choices-engine`) и движки правил (`character/stats`, `character/armor`, `character/rest`, `ac-calculator`, `feat-prerequisites`, `auto-spells-engine`).
   - Добавлены тесты `test/canonical-ids.test.ts` (миграция старых русских листов и устойчивость к переименованию display-строк).
-- [ ] **Этап 3.** Декомпозиция монолитов (`dnd-types.ts`, `LevelUpModal.tsx`, `page.tsx`):
+- [x] **Этап 3.** Декомпозиция монолитов (`dnd-types.ts`, `LevelUpModal.tsx`, `page.tsx`) — выполнено.
   - [x] **Шаг 3.1.** `src/lib/dnd-types.ts` (1 862 строк → 11-строчный barrel) разбит на `src/lib/character/{types,stats,attacks,armor,rest,lifecycle}.ts`.
-  - [ ] **Шаг 3.2.** `src/components/levelup/LevelUpModal.tsx` → `src/lib/levelup/` + `useLevelUpDraft.ts` + секции.
-  - [ ] **Шаг 3.3.** `src/app/page.tsx` → хуки `src/hooks/`.
+  - [x] **Шаг 3.2.** `src/components/levelup/LevelUpModal.tsx` (5 798 → 464 строк): вынесен чистый движок в `src/lib/levelup/{context,spells,build-entry,apply-entry,rollback-entry}.ts` (+ `test/levelup-engine.test.ts`), состояние собрано в `useLevelUpDraft.ts` (`useReducer`), JSX вынесен в `src/components/levelup/sections/`.
+  - [x] **Шаг 3.3.** `src/app/page.tsx` (2 728 → 1 395 строк): вынесены `handleLevelUp`/`handleLevelDown` и 5 доменных хуков в `src/hooks/{useCloudSync,useAuthActions,useCombatRolls,useCharacterIO,useModalState}.ts`.
 
 ---
 

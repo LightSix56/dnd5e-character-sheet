@@ -194,13 +194,13 @@ test('CLASS_TEMPLATES and LevelUpModal Tough check follow 2014 PHB rules', () =>
   const wizardChar = applyClassTemplate('wizard');
   assert.equal(wizardChar.armorClass, null);
 
-  // Verify LevelUpModal uses canonical hasFeat(char, 'tough') check (which covers Крепкий / Живучий / Tough)
-  const modalSrc = fs.readFileSync(
-    path.join(process.cwd(), 'src/components/levelup/LevelUpModal.tsx'),
+  // Verify level-up context uses canonical hasFeat(char, 'tough') check (which covers Крепкий / Живучий / Tough)
+  const levelUpContextSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/lib/levelup/context.ts'),
     'utf8'
   );
   assert.ok(
-    modalSrc.includes("hasFeat(char, 'tough')"),
-    'LevelUpModal must detect Крепкий (Tough) feat via canonical hasFeat'
+    levelUpContextSrc.includes("hasFeat(char, 'tough')"),
+    'Level-up context must detect Крепкий (Tough) feat via canonical hasFeat'
   );
 });
